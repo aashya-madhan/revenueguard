@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RevenueGuard – Sales & Leakage Dashboard</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ═══════════════════════  SIDEBAR  ═══════════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo-icon">📊</span>
+    <span class="logo-text">Revenue<strong>Guard</strong></span>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="#" class="nav-item active" data-section="overview">
+      <span class="nav-icon">🏠</span> Overview
+    </a>
+    <a href="#" class="nav-item" data-section="leakage">
+      <span class="nav-icon">💧</span> Revenue Leakage
+    </a>
+    <a href="#" class="nav-item" data-section="products">
+      <span class="nav-icon">📦</span> Products
+    </a>
+    <a href="#" class="nav-item" data-section="customers">
+      <span class="nav-icon">👥</span> Customers
+    </a>
+    <a href="#" class="nav-item" data-section="discounts">
+      <span class="nav-icon">🏷️</span> Discounts
+    </a>
+  </nav>
+  <div class="sidebar-footer">
+    <span>E-Commerce Analytics</span>
+  </div>
+</aside>
+
+<!-- ═══════════════════════  MAIN  ══════════════════════════ -->
+<main class="main">
+
+  <!-- ── TOPBAR ── -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 id="page-title">Sales Overview</h1>
+      <p id="page-subtitle">Jan 2025 – Dec 2025 · All channels</p>
+    </div>
+    <div class="topbar-right">
+      <div id="refresh-btn" class="btn-icon" title="Refresh data">↻</div>
+      <div class="status-dot" id="db-status" title="DB connected"></div>
+    </div>
+  </header>
+
+  <!-- ══════════════  SECTION: OVERVIEW  ══════════════ -->
+  <section id="section-overview" class="section active">
+
+    <!-- KPI cards -->
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="kpi-card" id="kpi-gross">
+        <div class="kpi-label">Gross Revenue</div>
+        <div class="kpi-value" id="kv-gross">—</div>
+        <div class="kpi-sub">Total billed before deductions</div>
+      </div>
+      <div class="kpi-card accent-green" id="kpi-net">
+        <div class="kpi-label">Net Revenue</div>
+        <div class="kpi-value" id="kv-net">—</div>
+        <div class="kpi-sub">After discounts, tax & shipping</div>
+      </div>
+      <div class="kpi-card accent-blue" id="kpi-orders">
+        <div class="kpi-label">Total Orders</div>
+        <div class="kpi-value" id="kv-orders">—</div>
+        <div class="kpi-sub" id="kv-completed-sub">— completed</div>
+      </div>
+      <div class="kpi-card accent-orange" id="kpi-aov">
+        <div class="kpi-label">Avg. Order Value</div>
+        <div class="kpi-value" id="kv-aov">—</div>
+        <div class="kpi-sub">Completed orders only</div>
+      </div>
+      <div class="kpi-card accent-red" id="kpi-cancel">
+        <div class="kpi-label">Cancellation Rate</div>
+        <div class="kpi-value" id="kv-cancel">—</div>
+        <div class="kpi-sub" id="kv-cancel-sub">— orders cancelled</div>
+      </div>
+      <div class="kpi-card accent-purple" id="kpi-return">
+        <div class="kpi-label">Return Rate</div>
+        <div class="kpi-value" id="kv-return">—</div>
+        <div class="kpi-sub" id="kv-return-sub">— orders returned</div>
+      </div>
+    </div>
+
+    <!-- Charts row 1 -->
+    <div class="charts-row">
+      <div class="chart-card wide">
+        <div class="chart-header">
+          <h2>Monthly Revenue Trend</h2>
+          <div class="legend">
+            <span class="leg gross">Gross</span>
+            <span class="leg net">Net</span>
+          </div>
+        </div>
+        <canvas id="chart-revenue-trend" height="90"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><h2>Revenue by Category</h2></div>
+        <canvas id="chart-categories" height="160"></canvas>
+      </div>
+    </div>
+
+    <!-- Charts row 2 -->
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-header"><h2>Payment Methods</h2></div>
+        <canvas id="chart-payments" height="160"></canvas>
+      </div>
+      <div class="chart-card wide">
+        <div class="chart-header"><h2>Monthly Cancellation Rate (%)</h2></div>
+        <canvas id="chart-cancel-trend" height="90"></canvas>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ══════════════  SECTION: LEAKAGE  ══════════════ -->
+  <section id="section-leakage" class="section">
+
+    <div class="kpi-grid leakage-kpis" id="leakage-kpi-grid"></div>
+
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-header"><h2>Leakage Breakdown</h2></div>
+        <canvas id="chart-leakage-donut" height="200"></canvas>
+      </div>
+      <div class="chart-card wide">
+        <div class="chart-header"><h2>Leakage by Type ($ Amount)</h2></div>
+        <canvas id="chart-leakage-bar" height="120"></canvas>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="chart-header"><h2>Leakage Detail</h2></div>
+      <div class="table-scroll">
+        <table id="tbl-leakage">
+          <thead>
+            <tr>
+              <th>Type</th><th>Order Count</th>
+              <th>Amount Lost ($)</th><th>% of Gross Revenue</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ══════════════  SECTION: PRODUCTS  ══════════════ -->
+  <section id="section-products" class="section">
+
+    <div class="charts-row">
+      <div class="chart-card wide">
+        <div class="chart-header"><h2>Top 10 Products by Revenue</h2></div>
+        <canvas id="chart-top-products" height="110"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><h2>Profit Margin Distribution</h2></div>
+        <canvas id="chart-margin-scatter" height="160"></canvas>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="chart-header">
+        <h2>Product Performance</h2>
+        <input type="text" id="product-search" class="search-input" placeholder="Search product…"/>
+      </div>
+      <div class="table-scroll">
+        <table id="tbl-products">
+          <thead>
+            <tr>
+              <th>Product</th><th>Category</th><th>Units Sold</th>
+              <th>Revenue ($)</th><th>Gross Profit ($)</th><th>Margin %</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ══════════════  SECTION: CUSTOMERS  ══════════════ -->
+  <section id="section-customers" class="section">
+
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-header"><h2>Revenue by Segment</h2></div>
+        <canvas id="chart-segments" height="180"></canvas>
+      </div>
+      <div class="chart-card wide">
+        <div class="chart-header"><h2>Orders vs Revenue by Segment</h2></div>
+        <canvas id="chart-segment-compare" height="100"></canvas>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="chart-header"><h2>Top 20 Customers by LTV</h2></div>
+      <div class="table-scroll">
+        <table id="tbl-customers">
+          <thead>
+            <tr>
+              <th>Name</th><th>Segment</th><th>Country</th>
+              <th>Orders</th><th>Lifetime Value ($)</th>
+              <th>Avg. Order ($)</th><th>Last Order</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ══════════════  SECTION: DISCOUNTS  ══════════════ -->
+  <section id="section-discounts" class="section">
+
+    <div class="charts-row">
+      <div class="chart-card wide">
+        <div class="chart-header"><h2>Discount Given vs Revenue Generated</h2></div>
+        <canvas id="chart-discount-compare" height="110"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><h2>Discount Rate % per Code</h2></div>
+        <canvas id="chart-discount-rate" height="160"></canvas>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="chart-header"><h2>Discount Code Effectiveness</h2></div>
+      <div class="table-scroll">
+        <table id="tbl-discounts">
+          <thead>
+            <tr>
+              <th>Code</th><th>Type</th><th>Value</th>
+              <th>Times Applied</th><th>Total Discount Given ($)</th>
+              <th>Revenue Generated ($)</th><th>Discount Rate %</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+  </section>
+
+</main>
+
+<!-- ── Loading overlay ── -->
+<div id="loading-overlay" class="loading-overlay">
+  <div class="spinner"></div>
+  <p>Loading data…</p>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
