@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>RevenueGuard – Customers</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+{% include "partials/sidebar.html" %}
+<main class="main">
+{% include "partials/topbar.html" %}
+<section class="section active" style="padding:28px;">
+  {% include "partials/flashes.html" %}
+
+  <div class="page-header">
+    <div>
+      <h2 class="page-heading">Customers</h2>
+      <p class="page-desc">Track your buyer base. Segment drives lifetime-value analysis.</p>
+    </div>
+    <button class="btn-primary"
+            data-open-label="+ Add Customer"
+            data-close-label="Close"
+            onclick="toggleForm('add-form', this)">+ Add Customer</button>
+  </div>
+
+  <div id="add-form" class="inline-form-card">
+    <h3 class="form-card-title">New Customer</h3>
+    <form method="POST" action="/data/customers">
+      <div class="form-row-two">
+        <div class="form-group">
+          <label>Full Name <span class="req">*</span></label>
+          <input type="text" name="full_name" placeholder="Jane Smith" required/>
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" name="email" placeholder="jane@example.com"/>
+        </div>
+      </div>
+      <div class="form-row-two">
+        <div class="form-group">
+          <label>Country</label>
+          <input type="text" name="country" placeholder="USA"/>
+        </div>
+        <div class="form-group">
+          <label>Segment</label>
+          <select name="segment">
+            <option value="New">New</option>
+            <option value="Returning">Returning</option>
+            <option value="VIP">VIP</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Save Customer</button>
+        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th>Name</th><th>Email</th><th>Country</th><th>Segment</th><th>Action</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><strong>{{ r.full_name }}</strong></td>
+          <td>{{ r.email or '—' }}</td>
+          <td>{{ r.country or '—' }}</td>
+          <td>
+            <span class="badge badge-{{ r.segment|lower }}">{{ r.segment }}</span>
+          </td>
+          <td>
+            <form method="POST" action="/data/customers/{{ r.customer_id }}/delete"
+                  onsubmit="return confirm('Delete {{ r.full_name }}?')">
+              <button class="btn-danger-sm">
+                <i data-lucide="trash-2" aria-hidden="true" style="width:13px;height:13px;vertical-align:middle;"></i>
+                Delete
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty-row">
+          <i data-lucide="inbox" aria-hidden="true" style="width:28px;height:28px;display:block;margin:0 auto 8px;"></i>
+          No customers yet. Add one above.
+        </td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+</main>
+<script>
+function toggleForm(id, btn) {
+  const panel = document.getElementById(id);
+  const isOpen = panel.classList.toggle('is-open');
+  if (btn) {
+    btn.textContent = isOpen
+      ? (btn.dataset.closeLabel || 'Close')
+      : (btn.dataset.openLabel || btn.textContent);
+  }
+}
+</script>
+</body>
+</html>

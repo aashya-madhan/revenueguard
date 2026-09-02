@@ -6,12 +6,12 @@ A full-stack analytics dashboard that connects **PostgreSQL** data to a **Python
 
 ## Tech Stack
 
-| Layer       | Technology                          |
-|-------------|-------------------------------------|
-| Database    | PostgreSQL 15+                      |
-| Backend     | Python 3.11+ · Flask 3              |
-| Frontend    | Vanilla JS · Chart.js 4 · CSS Grid  |
-| BI Tool     | Power BI Desktop (optional)         |
+| Layer       | Technology                                        |
+|-------------|---------------------------------------------------|
+| Database    | PostgreSQL 15+                                    |
+| Backend     | Python 3.11+ · Flask 3 · Flask-Login · Werkzeug  |
+| Frontend    | Vanilla JS · Chart.js 4 · CSS Grid               |
+| BI Tool     | Power BI Desktop (optional)                       |
 
 ---
 
@@ -21,27 +21,35 @@ A full-stack analytics dashboard that connects **PostgreSQL** data to a **Python
 revenueguard/
 │
 ├── sql/
-│   ├── schema.sql        # Tables + views (run first)
-│   └── seed.sql          # 120 orders of sample data
-│   └── queries.sql       # 12 standalone analysis queries
+│   ├── schema.sql              # Tables + views — run first (v2 with users table)
+│   ├── seed.sql                # Optional demo data
+│   ├── migrate_add_users.sql   # Upgrade script for existing v1 databases
+│   └── queries.sql             # Standalone analysis queries
 │
 ├── app/
-│   ├── __init__.py       # Flask app factory
-│   ├── config.py         # DB + app config (reads .env)
-│   ├── db.py             # psycopg2 query helpers
-│   ├── routes.py         # 10 API endpoints + page route
+│   ├── __init__.py             # Flask app factory + Flask-Login setup
+│   ├── config.py               # DB + app config (reads .env)
+│   ├── db.py                   # psycopg2 helpers (raw + tenant-scoped)
+│   ├── models.py               # User model + load_user callback
+│   ├── auth.py                 # /signup  /login  /logout
+│   ├── routes.py               # Dashboard API endpoints (all @login_required)
+│   ├── data.py                 # Data entry CRUD  /data/*
 │   ├── templates/
-│   │   └── index.html    # Single-page dashboard
+│   │   ├── login.html          # Sign-in page
+│   │   ├── signup.html         # Registration + password strength meter
+│   │   ├── index.html          # Analytics SPA dashboard
+│   │   ├── partials/           # sidebar, topbar, flashes (shared)
+│   │   └── data/               # Hub + 7 data-entry pages
 │   └── static/
-│       ├── css/style.css # Dark-theme UI
-│       └── js/app.js     # Chart.js charts + table rendering
+│       ├── css/style.css       # Full dark-theme design system
+│       └── js/app.js           # Chart.js + auth-aware fetch
 │
 ├── powerbi/
-│   └── POWERBI_GUIDE.md  # Connection steps + 20+ DAX measures
+│   └── POWERBI_GUIDE.md        # Connection steps + 20+ DAX measures
 │
-├── run.py                # Flask entry point
+├── run.py                      # Flask entry point
 ├── requirements.txt
-├── .env.example          # Environment variable template
+├── .env.example
 └── README.md
 ```
 

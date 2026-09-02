@@ -3,38 +3,63 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>RevenueGuard – Sales & Leakage Dashboard</title>
+  <title>RevenueGuard – Dashboard</title>
   <link rel="stylesheet" href="/static/css/style.css" />
-  <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body>
 
 <!-- ═══════════════════════  SIDEBAR  ═══════════════════════ -->
 <aside class="sidebar">
   <div class="sidebar-logo">
-    <span class="logo-icon">📊</span>
+    <i data-lucide="bar-chart-2" class="logo-icon" style="color: var(--primary); width: 22px; height: 22px;" aria-hidden="true"></i>
     <span class="logo-text">Revenue<strong>Guard</strong></span>
   </div>
+
   <nav class="sidebar-nav">
-    <a href="#" class="nav-item active" data-section="overview">
-      <span class="nav-icon">🏠</span> Overview
+    <div class="nav-section-label">Analytics</div>
+    <a href="#" class="nav-item active" data-section="overview" aria-label="Overview">
+      <i data-lucide="home" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Overview
     </a>
-    <a href="#" class="nav-item" data-section="leakage">
-      <span class="nav-icon">💧</span> Revenue Leakage
+    <a href="#" class="nav-item" data-section="leakage" aria-label="Revenue Leakage">
+      <i data-lucide="droplets" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Revenue Leakage
     </a>
-    <a href="#" class="nav-item" data-section="products">
-      <span class="nav-icon">📦</span> Products
+    <a href="#" class="nav-item" data-section="products" aria-label="Products">
+      <i data-lucide="package" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Products
     </a>
-    <a href="#" class="nav-item" data-section="customers">
-      <span class="nav-icon">👥</span> Customers
+    <a href="#" class="nav-item" data-section="customers" aria-label="Customers">
+      <i data-lucide="users" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Customers
     </a>
-    <a href="#" class="nav-item" data-section="discounts">
-      <span class="nav-icon">🏷️</span> Discounts
+    <a href="#" class="nav-item" data-section="discounts" aria-label="Discounts">
+      <i data-lucide="tag" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Discounts
+    </a>
+
+    <div class="nav-divider"></div>
+    <div class="nav-section-label">Data Entry</div>
+    <a href="/data/" class="nav-item nav-item-external" aria-label="Entry Hub">
+      <i data-lucide="zap" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Entry Hub
+    </a>
+    <a href="/data/orders" class="nav-item nav-item-external" aria-label="Orders">
+      <i data-lucide="shopping-cart" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Orders
+    </a>
+    <a href="/data/products" class="nav-item nav-item-external" aria-label="Products">
+      <i data-lucide="package" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Products
+    </a>
+    <a href="/data/customers" class="nav-item nav-item-external" aria-label="Customers">
+      <i data-lucide="users" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Customers
     </a>
   </nav>
+
   <div class="sidebar-footer">
-    <span>E-Commerce Analytics</span>
+    <div class="user-chip">
+      <div class="user-avatar">{{ user.initials() }}</div>
+      <div class="user-info">
+        <div class="user-name">{{ user.full_name }}</div>
+        <div class="user-company">{{ user.company_name or 'My Store' }}</div>
+      </div>
+    </div>
+    <a href="/logout" class="logout-link">Sign out →</a>
   </div>
 </aside>
 
@@ -45,52 +70,62 @@
   <header class="topbar">
     <div class="topbar-left">
       <h1 id="page-title">Sales Overview</h1>
-      <p id="page-subtitle">Jan 2025 – Dec 2025 · All channels</p>
+      <p id="page-subtitle">Your data · all time</p>
     </div>
     <div class="topbar-right">
-      <div id="refresh-btn" class="btn-icon" title="Refresh data">↻</div>
-      <div class="status-dot" id="db-status" title="DB connected"></div>
+      <a href="/data/" class="btn-icon btn-text-icon" title="Add Data">
+        <i data-lucide="plus" aria-hidden="true" style="width:16px;height:16px;vertical-align:middle;"></i><span class="btn-label">Add Data</span>
+      </a>
+      <div id="refresh-btn" class="btn-icon" title="Refresh">
+        <i data-lucide="refresh-cw" aria-hidden="true" style="width:16px;height:16px;vertical-align:middle;"></i>
+      </div>
+      <div class="status-dot" id="db-status" title="Connected"></div>
     </div>
   </header>
 
+  <!-- ══  EMPTY STATE (shown when user has no data yet)  ══ -->
+  <div id="empty-state" class="empty-state hidden">
+    <div class="empty-icon">📭</div>
+    <h2>No data yet</h2>
+    <p>Your dashboard will populate once you add some orders.</p>
+    <a href="/data/" class="btn-primary">Go to Data Entry →</a>
+  </div>
+
   <!-- ══════════════  SECTION: OVERVIEW  ══════════════ -->
   <section id="section-overview" class="section active">
-
-    <!-- KPI cards -->
     <div class="kpi-grid" id="kpi-grid">
-      <div class="kpi-card" id="kpi-gross">
+      <div class="kpi-card">
         <div class="kpi-label">Gross Revenue</div>
         <div class="kpi-value" id="kv-gross">—</div>
         <div class="kpi-sub">Total billed before deductions</div>
       </div>
-      <div class="kpi-card accent-green" id="kpi-net">
+      <div class="kpi-card accent-green">
         <div class="kpi-label">Net Revenue</div>
         <div class="kpi-value" id="kv-net">—</div>
-        <div class="kpi-sub">After discounts, tax & shipping</div>
+        <div class="kpi-sub">After discounts, tax &amp; shipping</div>
       </div>
-      <div class="kpi-card accent-blue" id="kpi-orders">
+      <div class="kpi-card accent-blue">
         <div class="kpi-label">Total Orders</div>
         <div class="kpi-value" id="kv-orders">—</div>
         <div class="kpi-sub" id="kv-completed-sub">— completed</div>
       </div>
-      <div class="kpi-card accent-orange" id="kpi-aov">
+      <div class="kpi-card accent-orange">
         <div class="kpi-label">Avg. Order Value</div>
         <div class="kpi-value" id="kv-aov">—</div>
         <div class="kpi-sub">Completed orders only</div>
       </div>
-      <div class="kpi-card accent-red" id="kpi-cancel">
+      <div class="kpi-card accent-red">
         <div class="kpi-label">Cancellation Rate</div>
         <div class="kpi-value" id="kv-cancel">—</div>
         <div class="kpi-sub" id="kv-cancel-sub">— orders cancelled</div>
       </div>
-      <div class="kpi-card accent-purple" id="kpi-return">
+      <div class="kpi-card accent-purple">
         <div class="kpi-label">Return Rate</div>
         <div class="kpi-value" id="kv-return">—</div>
         <div class="kpi-sub" id="kv-return-sub">— orders returned</div>
       </div>
     </div>
 
-    <!-- Charts row 1 -->
     <div class="charts-row">
       <div class="chart-card wide">
         <div class="chart-header">
@@ -108,7 +143,6 @@
       </div>
     </div>
 
-    <!-- Charts row 2 -->
     <div class="charts-row">
       <div class="chart-card">
         <div class="chart-header"><h2>Payment Methods</h2></div>
@@ -119,45 +153,37 @@
         <canvas id="chart-cancel-trend" height="90"></canvas>
       </div>
     </div>
-
   </section>
 
   <!-- ══════════════  SECTION: LEAKAGE  ══════════════ -->
   <section id="section-leakage" class="section">
-
     <div class="kpi-grid leakage-kpis" id="leakage-kpi-grid"></div>
-
     <div class="charts-row">
       <div class="chart-card">
         <div class="chart-header"><h2>Leakage Breakdown</h2></div>
         <canvas id="chart-leakage-donut" height="200"></canvas>
       </div>
       <div class="chart-card wide">
-        <div class="chart-header"><h2>Leakage by Type ($ Amount)</h2></div>
+        <div class="chart-header"><h2>Leakage by Type ($)</h2></div>
         <canvas id="chart-leakage-bar" height="120"></canvas>
       </div>
     </div>
-
     <div class="table-card">
       <div class="chart-header"><h2>Leakage Detail</h2></div>
       <div class="table-scroll">
         <table id="tbl-leakage">
-          <thead>
-            <tr>
-              <th>Type</th><th>Order Count</th>
-              <th>Amount Lost ($)</th><th>% of Gross Revenue</th>
-            </tr>
-          </thead>
+          <thead><tr>
+            <th>Type</th><th>Order Count</th>
+            <th>Amount Lost ($)</th><th>% of Gross Revenue</th>
+          </tr></thead>
           <tbody></tbody>
         </table>
       </div>
     </div>
-
   </section>
 
   <!-- ══════════════  SECTION: PRODUCTS  ══════════════ -->
   <section id="section-products" class="section">
-
     <div class="charts-row">
       <div class="chart-card wide">
         <div class="chart-header"><h2>Top 10 Products by Revenue</h2></div>
@@ -168,7 +194,6 @@
         <canvas id="chart-margin-scatter" height="160"></canvas>
       </div>
     </div>
-
     <div class="table-card">
       <div class="chart-header">
         <h2>Product Performance</h2>
@@ -176,22 +201,18 @@
       </div>
       <div class="table-scroll">
         <table id="tbl-products">
-          <thead>
-            <tr>
-              <th>Product</th><th>Category</th><th>Units Sold</th>
-              <th>Revenue ($)</th><th>Gross Profit ($)</th><th>Margin %</th>
-            </tr>
-          </thead>
+          <thead><tr>
+            <th>Product</th><th>Category</th><th>Units Sold</th>
+            <th>Revenue ($)</th><th>Gross Profit ($)</th><th>Margin %</th>
+          </tr></thead>
           <tbody></tbody>
         </table>
       </div>
     </div>
-
   </section>
 
   <!-- ══════════════  SECTION: CUSTOMERS  ══════════════ -->
   <section id="section-customers" class="section">
-
     <div class="charts-row">
       <div class="chart-card">
         <div class="chart-header"><h2>Revenue by Segment</h2></div>
@@ -202,28 +223,23 @@
         <canvas id="chart-segment-compare" height="100"></canvas>
       </div>
     </div>
-
     <div class="table-card">
       <div class="chart-header"><h2>Top 20 Customers by LTV</h2></div>
       <div class="table-scroll">
         <table id="tbl-customers">
-          <thead>
-            <tr>
-              <th>Name</th><th>Segment</th><th>Country</th>
-              <th>Orders</th><th>Lifetime Value ($)</th>
-              <th>Avg. Order ($)</th><th>Last Order</th>
-            </tr>
-          </thead>
+          <thead><tr>
+            <th>Name</th><th>Segment</th><th>Country</th>
+            <th>Orders</th><th>Lifetime Value ($)</th>
+            <th>Avg. Order ($)</th><th>Last Order</th>
+          </tr></thead>
           <tbody></tbody>
         </table>
       </div>
     </div>
-
   </section>
 
   <!-- ══════════════  SECTION: DISCOUNTS  ══════════════ -->
   <section id="section-discounts" class="section">
-
     <div class="charts-row">
       <div class="chart-card wide">
         <div class="chart-header"><h2>Discount Given vs Revenue Generated</h2></div>
@@ -234,33 +250,32 @@
         <canvas id="chart-discount-rate" height="160"></canvas>
       </div>
     </div>
-
     <div class="table-card">
       <div class="chart-header"><h2>Discount Code Effectiveness</h2></div>
       <div class="table-scroll">
         <table id="tbl-discounts">
-          <thead>
-            <tr>
-              <th>Code</th><th>Type</th><th>Value</th>
-              <th>Times Applied</th><th>Total Discount Given ($)</th>
-              <th>Revenue Generated ($)</th><th>Discount Rate %</th>
-            </tr>
-          </thead>
+          <thead><tr>
+            <th>Code</th><th>Type</th><th>Value</th>
+            <th>Times Applied</th><th>Total Discount ($)</th>
+            <th>Revenue Generated ($)</th><th>Discount Rate %</th>
+          </tr></thead>
           <tbody></tbody>
         </table>
       </div>
     </div>
-
   </section>
 
 </main>
 
-<!-- ── Loading overlay ── -->
+<!-- Loading overlay -->
 <div id="loading-overlay" class="loading-overlay">
   <div class="spinner"></div>
-  <p>Loading data…</p>
+  <p>Loading your data…</p>
 </div>
 
 <script src="/static/js/app.js"></script>
+<script>
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+</script>
 </body>
 </html>

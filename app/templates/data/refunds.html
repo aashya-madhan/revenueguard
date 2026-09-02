@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>RevenueGuard – Refunds</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+{% include "partials/sidebar.html" %}
+<main class="main">
+{% include "partials/topbar.html" %}
+<section class="section active" style="padding:28px;">
+  {% include "partials/flashes.html" %}
+
+  <div class="page-header">
+    <div>
+      <h2 class="page-heading">Refunds</h2>
+      <p class="page-desc">Record refunds against existing orders. These flow into the Revenue Leakage analysis.</p>
+    </div>
+    <button class="btn-primary" onclick="toggleForm('add-form')">+ Record Refund</button>
+  </div>
+
+  <div id="add-form" class="inline-form-card hidden">
+    <h3 class="form-card-title">New Refund</h3>
+    <form method="POST" action="/data/refunds">
+      <div class="form-row-three">
+        <div class="form-group">
+          <label>Order <span class="req">*</span></label>
+          <select name="order_id" required>
+            <option value="">— Select order —</option>
+            {% for o in orders_list %}
+            <option value="{{ o.order_id }}">
+              #{{ o.order_id }} · {{ o.order_date.strftime('%d %b %Y') if o.order_date else '' }} · ${{ '%.2f'|format(o.gross_revenue) }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Refund Date <span class="req">*</span></label>
+          <input type="datetime-local" name="refund_date" required/>
+        </div>
+        <div class="form-group">
+          <label>Amount ($) <span class="req">*</span></label>
+          <input type="number" name="amount" step="0.01" min="0" placeholder="0.00" required/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Reason</label>
+        <input type="text" name="reason" placeholder="e.g. Defective item, wrong size…"/>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Save Refund</button>
+        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th>Order</th><th>Customer</th><th>Refund Date</th>
+          <th>Amount</th><th>Reason</th><th>Action</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><a href="/data/orders/{{ r.order_id }}" class="table-link">#{{ r.order_id }}</a></td>
+          <td>{{ r.customer_name }}</td>
+          <td>{{ r.refund_date.strftime('%d %b %Y') if r.refund_date else '—' }}</td>
+          <td><strong class="text-red">${{ '%.2f'|format(r.amount) }}</strong></td>
+          <td>{{ r.reason or '—' }}</td>
+          <td>
+            <form method="POST" action="/data/refunds/{{ r.refund_id }}/delete"
+                  onsubmit="return confirm('Delete this refund?')">
+              <button class="btn-danger-sm">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty-row">No refunds recorded yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+</main>
+<script>function toggleForm(id){document.getElementById(id).classList.toggle('hidden');}</script>
+</body>
+</html>

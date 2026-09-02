@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>RevenueGuard – Products</title>
+  <link rel="stylesheet" href="/static/css/style.css"/>
+</head>
+<body>
+{% include "partials/sidebar.html" %}
+<main class="main">
+{% include "partials/topbar.html" %}
+<section class="section active" style="padding:28px;">
+  {% include "partials/flashes.html" %}
+
+  <div class="page-header">
+    <div>
+      <h2 class="page-heading">Products</h2>
+      <p class="page-desc">Add the products you sell. Unit price and cost price are used to calculate profit margins.</p>
+    </div>
+    <button class="btn-primary"
+            data-open-label="+ Add Product"
+            data-close-label="Close"
+            onclick="toggleForm('add-form', this)">+ Add Product</button>
+  </div>
+
+  <div id="add-form" class="inline-form-card">
+    <h3 class="form-card-title">New Product</h3>
+    <form method="POST" action="/data/products">
+      <div class="form-row-two">
+        <div class="form-group">
+          <label>Product Name <span class="req">*</span></label>
+          <input type="text" name="name" placeholder="e.g. Wireless Headphones" required/>
+        </div>
+        <div class="form-group">
+          <label>SKU <span class="req">*</span></label>
+          <input type="text" name="sku" placeholder="e.g. SKU-001" required/>
+        </div>
+      </div>
+      <div class="form-row-three">
+        <div class="form-group">
+          <label>Category</label>
+          <select name="category_id">
+            <option value="">— None —</option>
+            {% for c in cats %}
+            <option value="{{ c.category_id }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Unit Price ($) <span class="req">*</span></label>
+          <input type="number" name="unit_price" step="0.01" min="0" placeholder="0.00" required/>
+        </div>
+        <div class="form-group">
+          <label>Cost Price ($) <span class="req">*</span></label>
+          <input type="number" name="cost_price" step="0.01" min="0" placeholder="0.00" required/>
+        </div>
+      </div>
+      <div class="form-row-two">
+        <div class="form-group">
+          <label>Stock Quantity</label>
+          <input type="number" name="stock_qty" min="0" placeholder="0"/>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Save Product</button>
+        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th>Name</th><th>SKU</th><th>Category</th>
+          <th>Unit Price</th><th>Cost Price</th><th>Stock</th><th>Action</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><strong>{{ r.name }}</strong></td>
+          <td><code>{{ r.sku }}</code></td>
+          <td>{{ r.category_name }}</td>
+          <td>${{ '%.2f'|format(r.unit_price) }}</td>
+          <td>${{ '%.2f'|format(r.cost_price) }}</td>
+          <td>{{ r.stock_qty }}</td>
+          <td>
+            <form method="POST" action="/data/products/{{ r.product_id }}/delete"
+                  onsubmit="return confirm('Delete {{ r.name }}?')">
+              <button class="btn-danger-sm">
+                <i data-lucide="trash-2" aria-hidden="true" style="width:13px;height:13px;vertical-align:middle;"></i>
+                Delete
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty-row">
+          <i data-lucide="inbox" aria-hidden="true" style="width:28px;height:28px;display:block;margin:0 auto 8px;"></i>
+          No products yet. Add one above.
+        </td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+</main>
+<script>
+function toggleForm(id, btn) {
+  const panel = document.getElementById(id);
+  const isOpen = panel.classList.toggle('is-open');
+  if (btn) {
+    btn.textContent = isOpen
+      ? (btn.dataset.closeLabel || 'Close')
+      : (btn.dataset.openLabel || btn.textContent);
+  }
+}
+</script>
+</body>
+</html>

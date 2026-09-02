@@ -1,9 +1,12 @@
 """
-Flask routes – all API endpoints return JSON.
-The single-page dashboard is served from index.html.
+Main dashboard Blueprint
+  GET /          → serves the SPA (requires login)
+  GET /api/*     → JSON endpoints, all scoped to current_user.id
 """
-from flask import Blueprint, jsonify, render_template
-from app.db import query, query_one
+from __future__ import annotations
+from flask import Blueprint, jsonify, render_template, abort
+from flask_login import login_required, current_user
+from app.db import uquery, uquery_one
 from decimal import Decimal
 import json
 
@@ -18,73 +21,88 @@ class _Encoder(json.JSONEncoder):
         return super().default(o)
 
 
-def _json(data):
+def _j(data):
+    """Decimal-safe json round-trip before jsonify."""
     return json.loads(json.dumps(data, cls=_Encoder))
 
 
-# ── PAGE ──────────────────────────────────────────────────────────────────────
+def uid() -> int:
+    """Shorthand for the authenticated user's id."""
+    return current_user.id
+
+
+# ── page ──────────────────────────────────────────────────────────────────────
 @bp.get("/")
+@login_required
 def index():
-    return render_template("index.html")
+    return render_template("index.html", user=current_user)
 
 
-# ── KPI OVERVIEW ─────────────────────────────────────────────────────────────
+# ── KPI overview ──────────────────────────────────────────────────────────────
 @bp.get("/api/kpis")
+@login_required
 def kpis():
-    row = query_one("""
+    row = uquery_one(uid(), """
         SELECT
-            COUNT(*)                                              AS total_orders,
-            COUNT(*) FILTER (WHERE status='Completed')           AS completed,
-            COUNT(*) FILTER (WHERE status='Cancelled')           AS cancelled,
-            COUNT(*) FILTER (WHERE status='Returned')            AS returned,
-            ROUND(SUM(gross_revenue)::NUMERIC, 2)                AS gross_revenue,
-            ROUND(SUM(net_revenue)::NUMERIC, 2)                  AS net_revenue,
-            ROUND(SUM(discount_amount)::NUMERIC, 2)              AS total_discounts,
-            ROUND(AVG(net_revenue) FILTER (WHERE status='Completed'), 2) AS avg_order_value,
+            COUNT(*)                                                AS total_orders,
+            COUNT(*) FILTER (WHERE status = 'Completed')           AS completed,
+            COUNT(*) FILTER (WHERE status = 'Cancelled')           AS cancelled,
+            COUNT(*) FILTER (WHERE status = 'Returned')            AS returned,
+            ROUND(COALESCE(SUM(gross_revenue),  0)::NUMERIC, 2)    AS gross_revenue,
+            ROUND(COALESCE(SUM(net_revenue),    0)::NUMERIC, 2)    AS net_revenue,
+            ROUND(COALESCE(SUM(discount_amount),0)::NUMERIC, 2)    AS total_discounts,
             ROUND(
-                COUNT(*) FILTER (WHERE status='Cancelled')::NUMERIC
-                / NULLIF(COUNT(*),0) * 100, 1)                   AS cancellation_rate,
+                COALESCE(AVG(net_revenue) FILTER (WHERE status = 'Completed'), 0),
+                2
+            )                                                       AS avg_order_value,
             ROUND(
-                COUNT(*) FILTER (WHERE status='Returned')::NUMERIC
-                / NULLIF(COUNT(*),0) * 100, 1)                   AS return_rate
+                COUNT(*) FILTER (WHERE status = 'Cancelled')::NUMERIC
+                / NULLIF(COUNT(*), 0) * 100, 1
+            )                                                       AS cancellation_rate,
+            ROUND(
+                COUNT(*) FILTER (WHERE status = 'Returned')::NUMERIC
+                / NULLIF(COUNT(*), 0) * 100, 1
+            )                                                       AS return_rate
         FROM orders
-    """)
-    return jsonify(_json(row))
+        WHERE user_id = %s
+    """, (uid(),))
+    return jsonify(_j(row))
 
 
-# ── MONTHLY REVENUE TREND ─────────────────────────────────────────────────────
+# ── monthly revenue ───────────────────────────────────────────────────────────
 @bp.get("/api/monthly-revenue")
+@login_required
 def monthly_revenue():
-    rows = query("""
+    rows = uquery(uid(), """
         SELECT
-            TO_CHAR(month, 'Mon YYYY')  AS month_label,
+            TO_CHAR(month, 'Mon YYYY')                       AS month_label,
             total_orders,
-            ROUND(gross_revenue::NUMERIC, 2)   AS gross_revenue,
-            ROUND(net_revenue::NUMERIC, 2)     AS net_revenue,
-            ROUND(total_discounts::NUMERIC, 2) AS total_discounts,
-            ROUND(total_shipping::NUMERIC, 2)  AS total_shipping
+            ROUND(gross_revenue::NUMERIC,    2)              AS gross_revenue,
+            ROUND(net_revenue::NUMERIC,      2)              AS net_revenue,
+            ROUND(total_discounts::NUMERIC,  2)              AS total_discounts,
+            ROUND(total_shipping::NUMERIC,   2)              AS total_shipping
         FROM vw_monthly_revenue
         ORDER BY month
     """)
-    return jsonify(_json(rows))
+    return jsonify(_j(rows))
 
 
-# ── REVENUE LEAKAGE ───────────────────────────────────────────────────────────
+# ── revenue leakage ───────────────────────────────────────────────────────────
 @bp.get("/api/leakage")
+@login_required
 def leakage():
-    rows = query("""
-        SELECT
-            leakage_type,
-            order_count,
-            ROUND(leakage_amount::NUMERIC, 2) AS leakage_amount
+    rows = uquery(uid(), """
+        SELECT leakage_type,
+               order_count,
+               ROUND(leakage_amount::NUMERIC, 2) AS leakage_amount
         FROM vw_revenue_leakage
         ORDER BY leakage_amount DESC
     """)
 
-    # total leakage for % calc
-    total_gross = query_one(
-        "SELECT ROUND(SUM(gross_revenue)::NUMERIC,2) AS g FROM orders"
-    )["g"] or 1
+    total_gross = (uquery_one(uid(), """
+        SELECT ROUND(COALESCE(SUM(gross_revenue), 0)::NUMERIC, 2) AS g
+        FROM orders WHERE user_id = %s
+    """, (uid(),)) or {}).get("g") or 1
 
     result = []
     for r in rows:
@@ -92,127 +110,153 @@ def leakage():
             float(r["leakage_amount"] or 0) / float(total_gross) * 100, 2
         )
         result.append(r)
-    return jsonify(_json(result))
+    return jsonify(_j(result))
 
 
-# ── PRODUCT PERFORMANCE ───────────────────────────────────────────────────────
+# ── product performance ───────────────────────────────────────────────────────
 @bp.get("/api/products")
+@login_required
 def products():
-    rows = query("""
-        SELECT
-            product_name, category,
-            units_sold,
-            ROUND(revenue::NUMERIC, 2)        AS revenue,
-            ROUND(gross_profit::NUMERIC, 2)   AS gross_profit,
-            profit_margin_pct
+    rows = uquery(uid(), """
+        SELECT product_name,
+               category,
+               units_sold,
+               ROUND(revenue::NUMERIC,        2) AS revenue,
+               ROUND(gross_profit::NUMERIC,   2) AS gross_profit,
+               profit_margin_pct
         FROM vw_product_performance
         ORDER BY revenue DESC
     """)
-    return jsonify(_json(rows))
+    return jsonify(_j(rows))
 
 
-# ── CUSTOMER INSIGHTS ─────────────────────────────────────────────────────────
+# ── customer insights ─────────────────────────────────────────────────────────
 @bp.get("/api/customers")
+@login_required
 def customers():
-    rows = query("""
-        SELECT
-            full_name, segment, country,
-            total_orders,
-            ROUND(lifetime_value::NUMERIC, 2)   AS lifetime_value,
-            ROUND(avg_order_value::NUMERIC, 2)  AS avg_order_value,
-            TO_CHAR(last_order_date, 'DD Mon YYYY') AS last_order
+    rows = uquery(uid(), """
+        SELECT full_name,
+               segment,
+               country,
+               total_orders,
+               ROUND(lifetime_value::NUMERIC,  2) AS lifetime_value,
+               ROUND(avg_order_value::NUMERIC, 2) AS avg_order_value,
+               TO_CHAR(last_order_date, 'DD Mon YYYY') AS last_order
         FROM vw_customer_ltv
         ORDER BY lifetime_value DESC
         LIMIT 20
     """)
-    return jsonify(_json(rows))
+    return jsonify(_j(rows))
 
 
 @bp.get("/api/customers/segments")
+@login_required
 def customer_segments():
-    rows = query("""
+    rows = uquery(uid(), """
         SELECT
             cu.segment,
-            COUNT(DISTINCT cu.customer_id)       AS customers,
-            COUNT(o.order_id)                    AS orders,
-            ROUND(SUM(o.net_revenue)::NUMERIC, 2)AS revenue,
-            ROUND(AVG(o.net_revenue)::NUMERIC, 2)AS avg_order_value
+            COUNT(DISTINCT cu.customer_id)            AS customers,
+            COUNT(o.order_id)                         AS orders,
+            ROUND(COALESCE(SUM(o.net_revenue),0)::NUMERIC, 2) AS revenue,
+            ROUND(COALESCE(AVG(o.net_revenue),0)::NUMERIC, 2) AS avg_order_value
         FROM customers cu
         JOIN orders o ON cu.customer_id = o.customer_id
-        WHERE o.status = 'Completed'
+        WHERE o.status  = 'Completed'
+          AND cu.user_id = %s
         GROUP BY 1
         ORDER BY revenue DESC
-    """)
-    return jsonify(_json(rows))
+    """, (uid(),))
+    return jsonify(_j(rows))
 
 
-# ── DISCOUNT EFFECTIVENESS ────────────────────────────────────────────────────
+# ── discount effectiveness ────────────────────────────────────────────────────
 @bp.get("/api/discounts")
+@login_required
 def discounts():
-    rows = query("""
-        SELECT
-            code, discount_type,
-            discount_value,
-            times_applied,
-            ROUND(total_discount_given::NUMERIC, 2) AS total_discount_given,
-            ROUND(revenue_generated::NUMERIC, 2)    AS revenue_generated,
-            discount_rate_pct
+    rows = uquery(uid(), """
+        SELECT code,
+               discount_type,
+               discount_value,
+               times_applied,
+               ROUND(total_discount_given::NUMERIC, 2) AS total_discount_given,
+               ROUND(revenue_generated::NUMERIC,    2) AS revenue_generated,
+               discount_rate_pct
         FROM vw_discount_effectiveness
         ORDER BY total_discount_given DESC
     """)
-    return jsonify(_json(rows))
+    return jsonify(_j(rows))
 
 
-# ── CATEGORY REVENUE ──────────────────────────────────────────────────────────
+# ── category revenue ──────────────────────────────────────────────────────────
 @bp.get("/api/categories")
+@login_required
 def categories():
-    rows = query("""
+    rows = uquery(uid(), """
         SELECT
-            c.name                               AS category,
-            COUNT(DISTINCT oi.order_id)          AS orders,
-            SUM(oi.quantity)                     AS units_sold,
-            ROUND(SUM(oi.line_total)::NUMERIC, 2)AS revenue
+            COALESCE(c.name, 'Uncategorised')        AS category,
+            COUNT(DISTINCT oi.order_id)               AS orders,
+            SUM(oi.quantity)                          AS units_sold,
+            ROUND(SUM(oi.line_total)::NUMERIC, 2)    AS revenue
         FROM order_items oi
-        JOIN products p  ON oi.product_id = p.product_id
-        JOIN categories c ON p.category_id = c.category_id
-        JOIN orders o     ON oi.order_id   = o.order_id
-        WHERE o.status = 'Completed'
+        JOIN products   p  ON oi.product_id  = p.product_id
+        LEFT JOIN categories c ON p.category_id = c.category_id
+        JOIN orders     o  ON oi.order_id    = o.order_id
+        WHERE o.status  = 'Completed'
+          AND oi.user_id = %s
         GROUP BY 1
         ORDER BY revenue DESC
-    """)
-    return jsonify(_json(rows))
+    """, (uid(),))
+    return jsonify(_j(rows))
 
 
-# ── PAYMENT METHOD SPLIT ──────────────────────────────────────────────────────
+# ── payment method split ──────────────────────────────────────────────────────
 @bp.get("/api/payments")
+@login_required
 def payments():
-    rows = query("""
+    rows = uquery(uid(), """
         SELECT
             payment_method,
-            COUNT(*)                           AS orders,
-            ROUND(SUM(net_revenue)::NUMERIC,2) AS revenue
+            COUNT(*)                                   AS orders,
+            ROUND(SUM(net_revenue)::NUMERIC, 2)       AS revenue
         FROM orders
-        WHERE status = 'Completed'
+        WHERE status  = 'Completed'
+          AND user_id = %s
         GROUP BY 1
         ORDER BY revenue DESC
-    """)
-    return jsonify(_json(rows))
+    """, (uid(),))
+    return jsonify(_j(rows))
 
 
-# ── CANCELLATION RATE BY MONTH ────────────────────────────────────────────────
+# ── cancellation trend ────────────────────────────────────────────────────────
 @bp.get("/api/cancellation-trend")
+@login_required
 def cancellation_trend():
-    rows = query("""
+    rows = uquery(uid(), """
         SELECT
             TO_CHAR(DATE_TRUNC('month', order_date), 'Mon YYYY') AS month_label,
-            COUNT(*)                                             AS total_orders,
-            COUNT(*) FILTER (WHERE status='Cancelled')          AS cancelled,
+            COUNT(*)                                              AS total_orders,
+            COUNT(*) FILTER (WHERE status = 'Cancelled')         AS cancelled,
             ROUND(
-                COUNT(*) FILTER (WHERE status='Cancelled')::NUMERIC
+                COUNT(*) FILTER (WHERE status = 'Cancelled')::NUMERIC
                 / NULLIF(COUNT(*), 0) * 100, 2
-            )                                                    AS cancellation_rate_pct
+            )                                                     AS cancellation_rate_pct
         FROM orders
+        WHERE user_id = %s
         GROUP BY DATE_TRUNC('month', order_date)
         ORDER BY DATE_TRUNC('month', order_date)
-    """)
-    return jsonify(_json(rows))
+    """, (uid(),))
+    return jsonify(_j(rows))
+
+
+# ── data health check (used by topbar status dot) ────────────────────────────
+@bp.get("/api/health")
+@login_required
+def health():
+    """Returns basic counts so the dashboard knows data exists."""
+    row = uquery_one(uid(), """
+        SELECT
+            (SELECT COUNT(*) FROM orders        WHERE user_id = %s) AS orders,
+            (SELECT COUNT(*) FROM products      WHERE user_id = %s) AS products,
+            (SELECT COUNT(*) FROM customers     WHERE user_id = %s) AS customers
+    """, (uid(), uid(), uid()))
+    return jsonify(_j(row))
