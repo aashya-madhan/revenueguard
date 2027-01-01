@@ -33,11 +33,16 @@ Run `python -B -m unittest discover -s tests -v`. PostgreSQL integration tests r
 
 For isolated browser testing see [Browser regression tests](tests/browser/README.md). Desktop overview, reconciliation and mobile captures use synthetic data and are written to the ignored browser artifacts folder.
 
-Production defaults to debug off and secure session and remember-me cookies. Configure a randomly generated `SECRET_KEY`, serve over HTTPS, and explicitly configure the database TLS mode. Render build command is `python -m pip install -r requirements.txt`. Start with `gunicorn --bind 0.0.0.0:$PORT run:app` and configure the HTTP health check at `/readyz`. Pin a supported Python 3.11 patch version on the deployment.
+Production defaults to debug off and secure session and remember-me cookies. Configure a randomly generated `SECRET_KEY`, serve over HTTPS, and explicitly configure the database TLS mode. Render build command is `python -m pip install -r requirements.txt`. For a low-concurrency portfolio deployment, start with `gunicorn --workers 1 --worker-class sync --threads 1 --bind 0.0.0.0:$PORT run:app` and configure the HTTP health check at `/readyz`. Pin a supported Python 3.11 patch version on the deployment.
 
 Production accepts one explicit database TCP host. With `DATABASE_URL`, set `sslmode` in the DSN. With individual settings, set `DB_SSLMODE`. Both paths accept `require`, `verify-ca`, or `verify-full`. Prefer `verify-full` with the provider hostname and trusted CA. Follow provider directives for the CA location and connectivity. The live provider and TLS settings must be verified before release. Use `APP_ENV=development` for local PostgreSQL without TLS.
 
-Unauthenticated `GET /readyz` returns 200 when a bounded read-only probe succeeds and 503 on database failure. The authenticated `/api/health` still reports tenant counts.
+On Neon, either connection option uses Render's `DATABASE_URL`:
+
+- **Direct URL:** A practical starting point for a low-concurrency portfolio app. Start with one Render instance and the single synchronous worker above. Check the Neon compute and role connection limits, leaving capacity for other clients, health checks, migrations, and overlapping deployments before scaling workers or instances.
+- **Pooled URL:** Use the Neon pooler hostname after verifying `/readyz` and authenticated tenant reporting with the exact release against an authorized non-production Neon endpoint. Continue to use a direct connection for migrations and backups.
+
+Unauthenticated `GET /readyz` returns 200 when the read-only probe succeeds and 503 on database failure. It uses a two-second libpq connection timeout and applies a 1.5-second PostgreSQL statement timeout with `SET LOCAL` inside the probe transaction. The statement timeout applies once PostgreSQL runs the statement. Pool queue time is separate. The authenticated `/api/health` still reports tenant counts.
 
 Recorded refunds cannot be hard-deleted through data management. Orders with recorded refunds are retained. Completed order lines remain reportable when product metadata is unavailable. Profit estimates require complete product-cost coverage. Audited corrections, reversals, product archival, composite tenant foreign keys, shared authentication throttling, and refund-component allocation remain future work. Monetary API values still use binary float serialization after database Decimal/NUMERIC calculations.
 

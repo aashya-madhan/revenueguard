@@ -9,12 +9,10 @@ from psycopg2.extras import RealDictCursor
 from app.config import Config
 
 
-def get_connection(*, connect_timeout=5, statement_timeout=None):
+def get_connection(*, connect_timeout=5):
     options = {"connect_timeout": connect_timeout}
     if os.getenv("APP_ENV", "production").lower() == "production":
         options["gssencmode"] = "disable"  # Use TLS rather than GSS encryption.
-    if statement_timeout is not None:
-        options["options"] = f"-c statement_timeout={statement_timeout}"
     if Config.DATABASE_URL:
         return psycopg2.connect(Config.DATABASE_URL, **options)
     return psycopg2.connect(
@@ -25,9 +23,10 @@ def get_connection(*, connect_timeout=5, statement_timeout=None):
 
 
 def probe_database():
-    with closing(get_connection(connect_timeout=2, statement_timeout=1500)) as conn:
+    with closing(get_connection(connect_timeout=2)) as conn:
         conn.set_session(readonly=True, autocommit=False)
-        with conn.cursor() as cursor:
+        with conn, conn.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '1500ms'")
             cursor.execute("SELECT 1")
             cursor.fetchone()
 

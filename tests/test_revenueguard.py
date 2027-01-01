@@ -3,7 +3,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
 import psycopg2
@@ -36,9 +36,30 @@ class WebTests(unittest.TestCase):
     def test_readiness_connection_failure(self):
         with patch("app.db.get_connection", side_effect=psycopg2.OperationalError("internal detail")) as connect:
             response = self.client.get("/readyz")
-        connect.assert_called_once_with(connect_timeout=2, statement_timeout=1500)
+        connect.assert_called_once_with(connect_timeout=2)
         self.assertEqual((response.status_code, response.get_data(as_text=True)),
                          (503, "Service unavailable"))
+
+    def test_readiness_sets_timeout_in_read_only_transaction(self):
+        for query_error in (None, psycopg2.errors.QueryCanceled("internal detail")):
+            with self.subTest(query_error=type(query_error).__name__):
+                connection = MagicMock()
+                cursor = connection.cursor.return_value.__enter__.return_value
+                cursor.execute.side_effect = [None, query_error]
+                with patch("app.db.get_connection", return_value=connection) as connect:
+                    response = self.client.get("/readyz")
+                connect.assert_called_once_with(connect_timeout=2)
+                connection.set_session.assert_called_once_with(readonly=True, autocommit=False)
+                self.assertEqual(cursor.execute.call_args_list, [
+                    call("SET LOCAL statement_timeout = '1500ms'"), call("SELECT 1"),
+                ])
+                connection.__enter__.assert_called_once_with()
+                connection.__exit__.assert_called_once()
+                self.assertIs(connection.__exit__.call_args.args[0],
+                              type(query_error) if query_error else None)
+                connection.close.assert_called_once_with()
+                self.assertEqual((response.status_code, response.get_data(as_text=True)),
+                                 (503, "Service unavailable") if query_error else (200, "OK"))
 
     def test_production_tls_requires_encrypted_connection(self):
         for url, mode, valid in (
@@ -104,10 +125,8 @@ class PostgreSQLTests(unittest.TestCase):
         cls.app = create_app(TEST_CONFIG)
 
     @classmethod
-    def connect(cls, *, connect_timeout=5, statement_timeout=None):
+    def connect(cls, *, connect_timeout=5):
         options = "-c search_path=" + cls.schema
-        if statement_timeout is not None:
-            options += f" -c statement_timeout={statement_timeout}"
         return psycopg2.connect(cls.dsn, options=options, connect_timeout=connect_timeout)
 
     @classmethod
