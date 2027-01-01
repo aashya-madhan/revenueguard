@@ -4,7 +4,8 @@ Main dashboard Blueprint
   GET /api/*     → JSON endpoints, all scoped to current_user.id
 """
 from __future__ import annotations
-from flask import Blueprint, jsonify, render_template, abort
+from datetime import date
+from flask import Blueprint, jsonify, render_template, abort, request
 from flask_login import login_required, current_user
 from app.db import uquery, uquery_one
 from decimal import Decimal
@@ -38,79 +39,133 @@ def index():
     return render_template("index.html", user=current_user)
 
 
-# ── KPI overview ──────────────────────────────────────────────────────────────
+def reporting_period():
+    try:
+        start = date.fromisoformat(request.args["start"]) if request.args.get("start") else None
+        end = date.fromisoformat(request.args["end"]) if request.args.get("end") else None
+    except ValueError:
+        abort(400, "Use YYYY-MM-DD for reporting dates.")
+    if start and end and start > end:
+        abort(400, "Start date must precede or equal end date.")
+    return start, end
+
+
 @bp.get("/api/kpis")
 @login_required
 def kpis():
+    start, end = reporting_period()
     row = uquery_one(uid(), """
-        SELECT
-            COUNT(*)                                                AS total_orders,
-            COUNT(*) FILTER (WHERE status = 'Completed')           AS completed,
-            COUNT(*) FILTER (WHERE status = 'Cancelled')           AS cancelled,
-            COUNT(*) FILTER (WHERE status = 'Returned')            AS returned,
-            ROUND(COALESCE(SUM(gross_revenue),  0)::NUMERIC, 2)    AS gross_revenue,
-            ROUND(COALESCE(SUM(net_revenue),    0)::NUMERIC, 2)    AS net_revenue,
-            ROUND(COALESCE(SUM(discount_amount),0)::NUMERIC, 2)    AS total_discounts,
-            ROUND(
-                COALESCE(AVG(net_revenue) FILTER (WHERE status = 'Completed'), 0),
-                2
-            )                                                       AS avg_order_value,
-            ROUND(
-                COUNT(*) FILTER (WHERE status = 'Cancelled')::NUMERIC
-                / NULLIF(COUNT(*), 0) * 100, 1
-            )                                                       AS cancellation_rate,
-            ROUND(
-                COUNT(*) FILTER (WHERE status = 'Returned')::NUMERIC
-                / NULLIF(COUNT(*), 0) * 100, 1
-            )                                                       AS return_rate
-        FROM orders
-        WHERE user_id = %s
-    """, (uid(),))
+        WITH scoped_orders AS (
+            SELECT * FROM vw_order_reconciliation
+            WHERE order_date >= COALESCE(%s::date,'-infinity')
+              AND order_date < COALESCE(%s::date + INTERVAL '1 day','infinity')
+        ), by_status AS (
+            SELECT status, COUNT(*) AS orders, COALESCE(SUM(gross_revenue),0) AS booked
+            FROM scoped_orders GROUP BY status
+        )
+        SELECT COUNT(*) AS total_orders,
+               COUNT(*) FILTER (WHERE status='Completed') AS completed,
+               COUNT(*) FILTER (WHERE status='Cancelled') AS cancelled,
+               COUNT(*) FILTER (WHERE status='Returned') AS returned,
+               COALESCE(SUM(gross_revenue),0) AS booked_order_value,
+               COALESCE(SUM(gross_revenue) FILTER (WHERE status='Completed'),0) AS completed_gross_merchandise,
+               COALESCE(SUM(discount_amount) FILTER (WHERE status='Completed'),0) AS completed_discounts,
+               COALESCE(SUM(gross_revenue-discount_amount) FILTER (WHERE status='Completed'),0)
+                   AS completed_net_merchandise_before_refunds,
+               COALESCE(SUM(shipping_cost) FILTER (WHERE status='Completed'),0) AS completed_shipping_component,
+               COALESCE(SUM(tax_amount) FILTER (WHERE status='Completed'),0) AS completed_tax_component,
+               COALESCE(SUM(gross_revenue) FILTER (WHERE status='Cancelled'),0) AS cancellation_exposure,
+               COALESCE(SUM(gross_revenue) FILTER (WHERE status='Returned'),0) AS return_exposure,
+               COUNT(*) FILTER (WHERE gross_revenue>0 AND discount_amount>gross_revenue*0.30)
+                   AS discount_exceptions,
+               JSON_BUILD_OBJECT(
+                   'eligible_orders', COUNT(*) FILTER (WHERE status='Completed'),
+                   'complete_records', COUNT(gross_revenue-discount_amount) FILTER (WHERE status='Completed'),
+                   'incomplete_records', COUNT(*) FILTER (WHERE status='Completed'
+                       AND (gross_revenue IS NULL OR discount_amount IS NULL)),
+                   'gross', SUM(gross_revenue) FILTER (WHERE status='Completed' AND discount_amount IS NOT NULL),
+                   'discounts', SUM(discount_amount) FILTER (WHERE status='Completed' AND gross_revenue IS NOT NULL),
+                   'net', SUM(gross_revenue-discount_amount) FILTER (WHERE status='Completed')
+               ) AS merchandise_bridge,
+               ROUND(AVG(gross_revenue-discount_amount) FILTER (WHERE status='Completed'),2) AS avg_order_value,
+               ROUND(COUNT(*) FILTER (WHERE status='Cancelled')::numeric / NULLIF(COUNT(*),0)*100,2)
+                   AS cancellation_rate,
+               ROUND(COUNT(*) FILTER (WHERE status='Returned')::numeric / NULLIF(COUNT(*),0)*100,2)
+                   AS return_rate,
+               (SELECT COALESCE(JSON_AGG(by_status ORDER BY status),'[]') FROM by_status) AS status_breakdown,
+               (SELECT COALESCE(SUM(amount),0) FROM vw_recorded_refunds
+                WHERE refund_date >= COALESCE(%s::date,'-infinity')
+                  AND refund_date < COALESCE(%s::date + INTERVAL '1 day','infinity')) AS recorded_refunds,
+               NULL::numeric AS net_merchandise_after_refunds
+        FROM scoped_orders
+    """, (start, end, start, end))
     return jsonify(_j(row))
 
 
-# ── monthly revenue ───────────────────────────────────────────────────────────
 @bp.get("/api/monthly-revenue")
 @login_required
 def monthly_revenue():
+    start, end = reporting_period()
     rows = uquery(uid(), """
-        SELECT
-            TO_CHAR(month, 'Mon YYYY')                       AS month_label,
-            total_orders,
-            ROUND(gross_revenue::NUMERIC,    2)              AS gross_revenue,
-            ROUND(net_revenue::NUMERIC,      2)              AS net_revenue,
-            ROUND(total_discounts::NUMERIC,  2)              AS total_discounts,
-            ROUND(total_shipping::NUMERIC,   2)              AS total_shipping
-        FROM vw_monthly_revenue
-        ORDER BY month
-    """)
+        WITH monthly AS (
+            SELECT DATE_TRUNC('month',order_date) AS month, COUNT(*) AS total_orders,
+                   SUM(gross_revenue) AS completed_gross_merchandise,
+                   SUM(discount_amount) AS completed_discounts,
+                   SUM(gross_revenue-discount_amount) AS completed_net_merchandise_before_refunds
+            FROM vw_order_reconciliation
+            WHERE status='Completed' AND order_date >= COALESCE(%s::date,'-infinity')
+              AND order_date < COALESCE(%s::date + INTERVAL '1 day','infinity')
+            GROUP BY 1
+        )
+        SELECT TO_CHAR(current.month,'Mon YYYY') AS month_label, current.total_orders,
+               current.completed_gross_merchandise, current.completed_discounts,
+               current.completed_net_merchandise_before_refunds,
+               ROUND((current.completed_net_merchandise_before_refunds
+                    - prior.completed_net_merchandise_before_refunds)
+                     / NULLIF(prior.completed_net_merchandise_before_refunds,0)*100,2) AS mom_change_pct
+        FROM monthly current
+        LEFT JOIN monthly prior ON prior.month=current.month - INTERVAL '1 month'
+        ORDER BY current.month
+    """, (start, end))
     return jsonify(_j(rows))
 
 
-# ── revenue leakage ───────────────────────────────────────────────────────────
 @bp.get("/api/leakage")
+@bp.get("/api/reconciliation")
 @login_required
-def leakage():
-    rows = uquery(uid(), """
-        SELECT leakage_type,
-               order_count,
-               ROUND(leakage_amount::NUMERIC, 2) AS leakage_amount
-        FROM vw_revenue_leakage
-        ORDER BY leakage_amount DESC
-    """)
-
-    total_gross = (uquery_one(uid(), """
-        SELECT ROUND(COALESCE(SUM(gross_revenue), 0)::NUMERIC, 2) AS g
-        FROM orders WHERE user_id = %s
-    """, (uid(),)) or {}).get("g") or 1
-
-    result = []
-    for r in rows:
-        r["pct_of_gross"] = round(
-            float(r["leakage_amount"] or 0) / float(total_gross) * 100, 2
-        )
-        result.append(r)
-    return jsonify(_j(result))
+def reconciliation():
+    start, end = reporting_period()
+    orders = uquery(uid(), """
+        SELECT order_id, order_date::date AS order_day, status, net_revenue AS stored_order_total,
+               reconstructed_order_total, order_total_variance,
+               line_gross, cumulative_refunds, review_candidates
+        FROM vw_order_reconciliation
+        WHERE cardinality(review_candidates)>0
+          AND order_date >= COALESCE(%s::date,'-infinity')
+          AND order_date < COALESCE(%s::date + INTERVAL '1 day','infinity')
+        ORDER BY order_date DESC, order_id DESC
+        LIMIT 200
+    """, (start, end))
+    for order in orders:
+        order["order_day"] = order["order_day"].isoformat()
+    refunds = uquery(uid(), """
+        SELECT refund_id, TO_CHAR(refund_date,'YYYY-MM-DD') AS refund_day, amount
+        FROM vw_recorded_refunds
+        WHERE order_reference_unavailable
+          AND refund_date >= COALESCE(%s::date,'-infinity')
+          AND refund_date < COALESCE(%s::date + INTERVAL '1 day','infinity')
+        ORDER BY refund_date DESC, refund_id DESC
+        LIMIT 200
+    """, (start, end))
+    unlinked_items = uquery(uid(), """
+        SELECT i.item_id
+        FROM order_items i
+        LEFT JOIN orders o ON o.order_id=i.order_id AND o.user_id=i.user_id
+        WHERE i.user_id=%s AND o.order_id IS NULL
+        ORDER BY i.item_id DESC LIMIT 200
+    """, (uid(),))
+    return jsonify(_j({"orders": orders, "refunds_without_order": refunds,
+                       "items_without_order": unlinked_items}))
 
 
 # ── product performance ───────────────────────────────────────────────────────
@@ -157,10 +212,10 @@ def customer_segments():
             cu.segment,
             COUNT(DISTINCT cu.customer_id)            AS customers,
             COUNT(o.order_id)                         AS orders,
-            ROUND(COALESCE(SUM(o.net_revenue),0)::NUMERIC, 2) AS revenue,
-            ROUND(COALESCE(AVG(o.net_revenue),0)::NUMERIC, 2) AS avg_order_value
+            ROUND(COALESCE(SUM(o.gross_revenue-o.discount_amount),0)::NUMERIC, 2) AS revenue,
+            ROUND(COALESCE(AVG(o.gross_revenue-o.discount_amount),0)::NUMERIC, 2) AS avg_order_value
         FROM customers cu
-        JOIN orders o ON cu.customer_id = o.customer_id
+        JOIN orders o ON cu.customer_id = o.customer_id AND cu.user_id=o.user_id
         WHERE o.status  = 'Completed'
           AND cu.user_id = %s
         GROUP BY 1
@@ -193,14 +248,15 @@ def discounts():
 def categories():
     rows = uquery(uid(), """
         SELECT
-            COALESCE(c.name, 'Uncategorised')        AS category,
+            CASE WHEN p.product_id IS NULL THEN 'Product unavailable'
+                 ELSE COALESCE(c.name, 'Category unavailable') END        AS category,
             COUNT(DISTINCT oi.order_id)               AS orders,
             SUM(oi.quantity)                          AS units_sold,
             ROUND(SUM(oi.line_total)::NUMERIC, 2)    AS revenue
         FROM order_items oi
-        JOIN products   p  ON oi.product_id  = p.product_id
-        LEFT JOIN categories c ON p.category_id = c.category_id
-        JOIN orders     o  ON oi.order_id    = o.order_id
+        LEFT JOIN products p ON oi.product_id = p.product_id AND oi.user_id=p.user_id
+        LEFT JOIN categories c ON p.category_id = c.category_id AND p.user_id=c.user_id
+        JOIN orders     o  ON oi.order_id = o.order_id AND oi.user_id=o.user_id
         WHERE o.status  = 'Completed'
           AND oi.user_id = %s
         GROUP BY 1
@@ -217,7 +273,7 @@ def payments():
         SELECT
             payment_method,
             COUNT(*)                                   AS orders,
-            ROUND(SUM(net_revenue)::NUMERIC, 2)       AS revenue
+            ROUND(SUM(gross_revenue-discount_amount)::NUMERIC, 2)       AS revenue
         FROM orders
         WHERE status  = 'Completed'
           AND user_id = %s
@@ -257,6 +313,7 @@ def health():
         SELECT
             (SELECT COUNT(*) FROM orders        WHERE user_id = %s) AS orders,
             (SELECT COUNT(*) FROM products      WHERE user_id = %s) AS products,
-            (SELECT COUNT(*) FROM customers     WHERE user_id = %s) AS customers
-    """, (uid(), uid(), uid()))
+            (SELECT COUNT(*) FROM customers     WHERE user_id = %s) AS customers,
+            (SELECT COUNT(*) FROM refunds WHERE user_id = %s) AS refunds
+    """, (uid(), uid(), uid(), uid()))
     return jsonify(_j(row))

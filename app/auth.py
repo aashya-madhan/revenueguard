@@ -9,7 +9,7 @@ from flask import (
 )
 from flask_login import login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
-from app.db import query_one, execute
+from app.db import query_one
 from app.models import User
 
 bp = Blueprint("auth", __name__)
@@ -19,8 +19,8 @@ bp = Blueprint("auth", __name__)
 
 def _validate_password(pw: str) -> str | None:
     """Return an error message or None if password is acceptable."""
-    if len(pw) < 8:
-        return "Password must be at least 8 characters."
+    if not 8 <= len(pw) <= 128:
+        return "Password must be between 8 and 128 characters."
     return None
 
 
@@ -42,9 +42,10 @@ def signup_post():
 
     # ── validation ──────────────────────────────────────
     errors = []
-    if not full_name:
-        errors.append("Full name is required.")
-    if not email or "@" not in email:
+    if not full_name or len(full_name) > 150 or len(company_name) > 200:
+        errors.append("Enter a name of up to 150 characters and a company name of up to 200 characters.")
+    if (len(email) > 200 or email.count("@") != 1 or not all(email.split("@"))
+            or any(c.isspace() for c in email)):
         errors.append("A valid email address is required.")
     if not password:
         errors.append("Password is required.")
@@ -77,10 +78,15 @@ def signup_post():
         """
         INSERT INTO users (full_name, email, password_hash, company_name)
         VALUES (%s, %s, %s, %s)
-        RETURNING *
+        ON CONFLICT (email) DO NOTHING RETURNING *
         """,
         (full_name, email, pw_hash, company_name or None),
     )
+    if new_user is None:
+        flash("An account with that email already exists.", "error")
+        return render_template("signup.html", email=email, full_name=full_name,
+                               company_name=company_name)
+    session.pop("_csrf_token", None)
     user = User(new_user)
     login_user(user, remember=False)
     flash(f"Welcome, {user.full_name}! Your account is ready.", "success")
@@ -101,7 +107,7 @@ def login_post():
     password = request.form.get("password", "")
     remember = bool(request.form.get("remember"))
 
-    if not email or not password:
+    if not email or not password or len(email) > 200 or len(password) > 128:
         flash("Email and password are required.", "error")
         return render_template("login.html", email=email)
 
@@ -112,20 +118,23 @@ def login_post():
         flash("Incorrect email or password.", "error")
         return render_template("login.html", email=email)
 
+    session.pop('_csrf_token', None)
     login_user(user, remember=remember)
     flash(f"Welcome back, {user.full_name}!", "success")
 
     # Honour the "next" param Flask-Login sets on redirect
     next_page = request.args.get("next")
-    if next_page and next_page.startswith("/"):
+    if (next_page and next_page.startswith("/") and not next_page.startswith("//")
+            and chr(92) not in next_page and not any(ord(c) < 32 for c in next_page)):
         return redirect(next_page)
     return redirect(url_for("main.index"))
 
 
 # ── LOGOUT ────────────────────────────────────────────────────────────────────
-@bp.get("/logout")
+@bp.post("/logout")
 @login_required
 def logout():
     logout_user()
+    session.pop('_csrf_token', None)
     flash("You have been logged out.", "info")
     return redirect(url_for("auth.login"))

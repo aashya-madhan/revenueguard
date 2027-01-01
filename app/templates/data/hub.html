@@ -8,16 +8,16 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
 
-<section class="section active" style="padding:28px;">
+<section class="section active">
 
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Data Entry Hub</h2>
+      <h1 class="page-heading">Data management</h1>
       <p class="page-desc">Add and manage your store's data. All data is private to your account.</p>
     </div>
   </div>
@@ -25,75 +25,63 @@
   <div class="hub-grid">
 
     <a href="/data/categories" class="hub-card">
-      <div class="hub-icon" style="background:rgba(99,102,241,.15);color:var(--primary)">
-        <i data-lucide="layers" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Categories</div>
         <div class="hub-count">{{ counts.cats }} records</div>
         <div class="hub-desc">Organise your products into categories</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
     <a href="/data/products" class="hub-card">
-      <div class="hub-icon" style="background:rgba(56,189,248,.15);color:var(--blue)">
-        <i data-lucide="package" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Products</div>
         <div class="hub-count">{{ counts.prods }} records</div>
         <div class="hub-desc">SKUs, pricing and cost of goods</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
     <a href="/data/customers" class="hub-card">
-      <div class="hub-icon" style="background:rgba(34,197,94,.15);color:var(--green)">
-        <i data-lucide="users" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Customers</div>
         <div class="hub-count">{{ counts.custs }} records</div>
         <div class="hub-desc">Customer profiles and segments</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
     <a href="/data/discounts" class="hub-card">
-      <div class="hub-icon" style="background:rgba(251,191,36,.15);color:var(--yellow)">
-        <i data-lucide="tag" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Discount Codes</div>
         <div class="hub-count">{{ counts.codes }} records</div>
         <div class="hub-desc">Percentage and fixed discount codes</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
     <a href="/data/orders" class="hub-card">
-      <div class="hub-icon" style="background:rgba(251,146,60,.15);color:var(--orange)">
-        <i data-lucide="shopping-cart" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Orders</div>
         <div class="hub-count">{{ counts.ords }} records</div>
         <div class="hub-desc">Sales orders with revenue and status</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
     <a href="/data/refunds" class="hub-card">
-      <div class="hub-icon" style="background:rgba(248,113,113,.15);color:var(--red)">
-        <i data-lucide="receipt" aria-hidden="true" style="width:22px;height:22px;"></i>
-      </div>
+
       <div class="hub-body">
         <div class="hub-title">Refunds</div>
         <div class="hub-count">{{ counts.refs }} records</div>
         <div class="hub-desc">Refund amounts linked to orders</div>
       </div>
-      <i data-lucide="chevron-right" aria-hidden="true" class="hub-arrow"></i>
+
     </a>
 
   </div>

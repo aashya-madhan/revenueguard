@@ -8,40 +8,37 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
-<section class="section active" style="padding:28px;">
+<section class="section active">
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Categories</h2>
+      <h1 class="page-heading">Categories</h1>
       <p class="page-desc">Group your products into categories for cleaner revenue breakdowns.</p>
     </div>
-    <button class="btn-primary"
-            data-open-label="+ Add Category"
-            data-close-label="Close"
-            onclick="toggleForm('add-form', this)">+ Add Category</button>
+    <button type="button" class="btn-primary" data-form-toggle="add-form" aria-controls="add-form" aria-expanded="false">+ Add Category</button>
   </div>
 
   <!-- Add form -->
-  <div id="add-form" class="inline-form-card">
+  <div id="add-form" class="inline-form-card" hidden>
     <h3 class="form-card-title">New Category</h3>
-    <form method="POST" action="/data/categories" class="form-row-inline">
+    <form method="POST" action="/data/categories" class="form-row-inline"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="form-group flex-1">
-        <label>Category Name</label>
-        <input type="text" name="name" placeholder="e.g. Electronics" required/>
+        <label for="field-name">Category Name</label>
+        <input id="field-name" type="text" name="name" placeholder="e.g. Electronics" required/>
       </div>
       <button type="submit" class="btn-primary">Save</button>
-      <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+      <button type="button" class="btn-ghost" data-form-toggle="add-form">Cancel</button>
     </form>
   </div>
 
   <div class="table-card">
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable records">
       <table>
         <thead><tr>
-          <th>#</th><th>Name</th><th>Created</th><th>Action</th>
+          <th scope="col">#</th><th scope="col">Name</th><th scope="col">Created</th><th scope="col">Action</th>
         </tr></thead>
         <tbody>
         {% for r in rows %}
@@ -51,9 +48,9 @@
           <td>{{ r.created_at.strftime('%d %b %Y') if r.created_at else '—' }}</td>
           <td>
             <form method="POST" action="/data/categories/{{ r.category_id }}/delete"
-                  onsubmit="return confirm('Delete {{ r.name }}?')">
+                  onsubmit="return confirm('Delete {{ r.name }}?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <button class="btn-danger-sm">
-                <i data-lucide="trash-2" aria-hidden="true" style="width:13px;height:13px;vertical-align:middle;"></i>
+                Delete
                 Delete
               </button>
             </form>
@@ -61,7 +58,7 @@
         </tr>
         {% else %}
         <tr><td colspan="4" class="empty-row">
-          <i data-lucide="inbox" aria-hidden="true" style="width:28px;height:28px;display:block;margin:0 auto 8px;"></i>
+
           No categories yet. Add one above.
         </td></tr>
         {% endfor %}
@@ -72,16 +69,7 @@
 
 </section>
 </main>
-<script>
-function toggleForm(id, btn) {
-  const panel = document.getElementById(id);
-  const isOpen = panel.classList.toggle('is-open');
-  if (btn) {
-    btn.textContent = isOpen
-      ? (btn.dataset.closeLabel || 'Close')
-      : (btn.dataset.openLabel || btn.textContent);
-  }
-}
-</script>
+
+<script src="/static/js/app.js"></script>
 </body>
 </html>
