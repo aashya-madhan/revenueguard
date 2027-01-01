@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>RevenueGuard – Create Account</title>
   <link rel="stylesheet" href="/static/css/style.css"/>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body class="auth-body">
 
 <div class="auth-card">
   <div class="auth-logo">
-    <i data-lucide="bar-chart-2" class="logo-icon" style="color:var(--primary);width:22px;height:22px;" aria-hidden="true"></i>
+
     <span class="logo-text">Revenue<strong>Guard</strong></span>
   </div>
   <h1 class="auth-title">Create your account</h1>
@@ -20,11 +19,11 @@
   <!-- flash messages -->
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in messages %}
-      <div class="alert alert-{{ cat }}">{{ msg }}</div>
+      <div class="alert alert-{{ cat }}" role="{{ 'alert' if cat == 'error' else 'status' }}">{{ msg }}</div>
     {% endfor %}
   {% endwith %}
 
-  <form method="POST" action="/signup" class="auth-form" novalidate>
+  <form method="POST" action="/signup" class="auth-form" novalidate><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
     <div class="form-row-two">
       <div class="form-group">
@@ -55,8 +54,8 @@
           <input type="password" id="password" name="password"
                  placeholder="Min 8 chars" required autocomplete="new-password"
                  oninput="checkStrength(this.value)"/>
-          <button type="button" class="reveal-btn" aria-label="Toggle password"
-                  onclick="togglePw('password', this)">👁</button>
+          <button type="button" class="reveal-btn" aria-controls="password"
+                  onclick="togglePw('password', this)">Show</button>
         </div>
         <div class="strength-bar"><div id="strength-fill"></div></div>
         <span id="strength-label" class="strength-label"></span>
@@ -67,7 +66,7 @@
           <input type="password" id="confirm" name="confirm"
                  placeholder="Repeat password" required autocomplete="new-password"/>
           <button type="button" class="reveal-btn" aria-label="Toggle confirm"
-                  onclick="togglePw('confirm', this)">👁</button>
+                  onclick="togglePw('confirm', this)">Show</button>
         </div>
       </div>
     </div>
@@ -84,8 +83,8 @@
 <script>
 function togglePw(id, btn) {
   const el = document.getElementById(id);
-  if (el.type === 'password') { el.type = 'text';     btn.textContent = '🙈'; }
-  else                        { el.type = 'password'; btn.textContent = '👁';  }
+  if (el.type === 'password') { el.type = 'text';     btn.textContent = 'Hide'; }
+  else                        { el.type = 'password'; btn.textContent = 'Show';  }
 }
 
 function checkStrength(pw) {
@@ -110,6 +109,6 @@ function checkStrength(pw) {
   label.style.color      = l.color;
 }
 </script>
-<script>if (typeof lucide !== 'undefined') lucide.createIcons();</script>
+
 </body>
 </html>

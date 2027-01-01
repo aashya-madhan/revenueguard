@@ -8,33 +8,30 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
-<section class="section active" style="padding:28px;">
+<section class="section active">
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Orders</h2>
+      <h1 class="page-heading">Orders</h1>
       <p class="page-desc">Log every sale. Net revenue is auto-calculated: Gross − Discount + Shipping + Tax.</p>
     </div>
-    <button class="btn-primary"
-            data-open-label="+ Add Order"
-            data-close-label="Close"
-            onclick="toggleForm('add-form', this)">+ Add Order</button>
+    <button type="button" class="btn-primary" data-form-toggle="add-form" aria-controls="add-form" aria-expanded="false">+ Add Order</button>
   </div>
 
-  <div id="add-form" class="inline-form-card">
+  <div id="add-form" class="inline-form-card" hidden>
     <h3 class="form-card-title">New Order</h3>
-    <form method="POST" action="/data/orders" id="order-form">
+    <form method="POST" action="/data/orders" id="order-form"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="form-row-three">
         <div class="form-group">
-          <label>Order Date <span class="req">*</span></label>
-          <input type="datetime-local" name="order_date" required/>
+          <label for="field-order_date">Order Date <span class="req">*</span></label>
+          <input id="field-order_date" type="datetime-local" name="order_date" required/>
         </div>
         <div class="form-group">
-          <label>Status</label>
-          <select name="status">
+          <label for="field-status">Status</label>
+          <select id="field-status" name="status">
             <option value="Completed">Completed</option>
             <option value="Pending">Pending</option>
             <option value="Processing">Processing</option>
@@ -43,8 +40,8 @@
           </select>
         </div>
         <div class="form-group">
-          <label>Payment Method</label>
-          <input type="text" name="payment_method" list="pay-methods" placeholder="Credit Card"/>
+          <label for="field-payment_method">Payment Method</label>
+          <input id="field-payment_method" type="text" name="payment_method" list="pay-methods" placeholder="Credit Card"/>
           <datalist id="pay-methods">
             <option value="Credit Card"/>
             <option value="Debit Card"/>
@@ -56,8 +53,8 @@
       </div>
       <div class="form-row-two">
         <div class="form-group">
-          <label>Customer</label>
-          <select name="customer_id">
+          <label for="field-customer_id">Customer</label>
+          <select id="field-customer_id" name="customer_id">
             <option value="">— Guest / Unknown —</option>
             {% for c in custs %}
             <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
@@ -65,8 +62,8 @@
           </select>
         </div>
         <div class="form-group">
-          <label>Discount Code</label>
-          <select name="code_id">
+          <label for="field-code_id">Discount Code</label>
+          <select id="field-code_id" name="code_id">
             <option value="">— None —</option>
             {% for c in codes %}
             <option value="{{ c.code_id }}">{{ c.code }}</option>
@@ -76,43 +73,43 @@
       </div>
       <div class="form-row-four">
         <div class="form-group">
-          <label>Gross Revenue ($) <span class="req">*</span></label>
+          <label for="field-gross_revenue">Gross merchandise <span class="req">*</span></label>
           <input type="number" name="gross_revenue" id="f-gross"
                  step="0.01" min="0" placeholder="0.00" required oninput="calcNet()"/>
         </div>
         <div class="form-group">
-          <label>Discount ($)</label>
+          <label for="field-discount_amount">Discount</label>
           <input type="number" name="discount_amount" id="f-disc"
                  step="0.01" min="0" placeholder="0.00" oninput="calcNet()"/>
         </div>
         <div class="form-group">
-          <label>Shipping ($)</label>
+          <label for="field-shipping_cost">Shipping</label>
           <input type="number" name="shipping_cost" id="f-ship"
                  step="0.01" min="0" placeholder="0.00" oninput="calcNet()"/>
         </div>
         <div class="form-group">
-          <label>Tax ($)</label>
+          <label for="field-tax_amount">Tax</label>
           <input type="number" name="tax_amount" id="f-tax"
                  step="0.01" min="0" placeholder="0.00" oninput="calcNet()"/>
         </div>
       </div>
       <div class="net-preview">
-        Net Revenue: <strong id="net-display">$0.00</strong>
+        Reconstructed order total: <strong id="net-display">0.00</strong>
         <span class="net-formula">(Gross − Discount + Shipping + Tax)</span>
       </div>
       <div class="form-actions">
         <button type="submit" class="btn-primary">Save Order</button>
-        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+        <button type="button" class="btn-ghost" data-form-toggle="add-form">Cancel</button>
       </div>
     </form>
   </div>
 
   <div class="table-card">
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable records">
       <table>
         <thead><tr>
-          <th>#</th><th>Date</th><th>Customer</th><th>Status</th>
-          <th>Gross</th><th>Discount</th><th>Net</th><th>Payment</th><th>Actions</th>
+          <th scope="col">#</th><th scope="col">Date</th><th scope="col">Customer</th><th scope="col">Status</th>
+          <th scope="col" class="numeric">Gross</th><th scope="col" class="numeric">Discount</th><th scope="col" class="numeric">Net</th><th scope="col">Payment</th><th scope="col">Actions</th>
         </tr></thead>
         <tbody>
         {% for r in rows %}
@@ -125,23 +122,23 @@
           <td>
             <span class="badge badge-status-{{ r.status|lower }}">{{ r.status }}</span>
           </td>
-          <td>${{ '%.2f'|format(r.gross_revenue) }}</td>
-          <td>${{ '%.2f'|format(r.discount_amount) }}</td>
-          <td><strong>${{ '%.2f'|format(r.net_revenue) }}</strong></td>
+          <td class="numeric">{{ '%.2f'|format(r.gross_revenue) if r.gross_revenue is not none else '—' }}</td>
+          <td class="numeric">{{ '%.2f'|format(r.discount_amount) if r.discount_amount is not none else '—' }}</td>
+          <td class="numeric"><strong>{{ '%.2f'|format(r.net_revenue) if r.net_revenue is not none else '—' }}</strong></td>
           <td>{{ r.payment_method or '—' }}</td>
           <td>
             <div class="action-row">
               <a href="/data/orders/{{ r.order_id }}" class="btn-sm">Items</a>
               <form method="POST" action="/data/orders/{{ r.order_id }}/delete"
-                    onsubmit="return confirm('Delete order #{{ r.order_id }}?')">
-                <button class="btn-danger-sm"><i data-lucide="trash-2" aria-hidden="true" style="width:13px;height:13px;vertical-align:middle;"></i> Del</button>
+                    onsubmit="return confirm('Delete order #{{ r.order_id }}?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button class="btn-danger-sm">Delete</button>
               </form>
             </div>
           </td>
         </tr>
         {% else %}
         <tr><td colspan="9" class="empty-row">
-          <i data-lucide="inbox" aria-hidden="true" style="width:28px;height:28px;display:block;margin:0 auto 8px;"></i>
+
           No orders yet. Add your first order above.
         </td></tr>
         {% endfor %}
@@ -153,22 +150,15 @@
 </section>
 </main>
 <script>
-function toggleForm(id, btn) {
-  const panel = document.getElementById(id);
-  const isOpen = panel.classList.toggle('is-open');
-  if (btn) {
-    btn.textContent = isOpen
-      ? (btn.dataset.closeLabel || 'Close')
-      : (btn.dataset.openLabel || btn.textContent);
-  }
-}
+
 function calcNet(){
   const g = parseFloat(document.getElementById('f-gross').value)||0;
   const d = parseFloat(document.getElementById('f-disc').value)||0;
   const s = parseFloat(document.getElementById('f-ship').value)||0;
   const t = parseFloat(document.getElementById('f-tax').value)||0;
-  document.getElementById('net-display').textContent = '$'+(g-d+s+t).toFixed(2);
+  document.getElementById('net-display').textContent = (g-d+s+t).toFixed(2);
 }
 </script>
+<script src="/static/js/app.js"></script>
 </body>
 </html>

@@ -8,14 +8,14 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
-<section class="section active" style="padding:28px;">
+<section class="section active">
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Order #{{ order.order_id }}</h2>
+      <h1 class="page-heading">Order #{{ order.order_id }}</h1>
       <p class="page-desc">
         {{ order.order_date.strftime('%d %b %Y') if order.order_date else '' }} ·
         {{ order.customer_name }} ·
@@ -27,70 +27,103 @@
 
   <!-- Order summary strip -->
   <div class="order-summary-strip">
-    <div class="osf"><div class="osf-label">Gross</div><div class="osf-val">${{ '%.2f'|format(order.gross_revenue) }}</div></div>
-    <div class="osf"><div class="osf-label">Discount</div><div class="osf-val text-red">−${{ '%.2f'|format(order.discount_amount) }}</div></div>
-    <div class="osf"><div class="osf-label">Shipping</div><div class="osf-val">+${{ '%.2f'|format(order.shipping_cost) }}</div></div>
-    <div class="osf"><div class="osf-label">Tax</div><div class="osf-val">+${{ '%.2f'|format(order.tax_amount) }}</div></div>
-    <div class="osf accent"><div class="osf-label">Net Revenue</div><div class="osf-val">${{ '%.2f'|format(order.net_revenue) }}</div></div>
+    <div class="osf"><div class="osf-label">Gross</div><div class="osf-val">{{ '%.2f'|format(order.gross_revenue) if order.gross_revenue is not none else '—' }}</div></div>
+    <div class="osf"><div class="osf-label">Discount</div><div class="osf-val text-red">−{{ '%.2f'|format(order.discount_amount) if order.discount_amount is not none else '—' }}</div></div>
+    <div class="osf"><div class="osf-label">Shipping</div><div class="osf-val">+{{ '%.2f'|format(order.shipping_cost) if order.shipping_cost is not none else '—' }}</div></div>
+    <div class="osf"><div class="osf-label">Tax</div><div class="osf-val">+{{ '%.2f'|format(order.tax_amount) if order.tax_amount is not none else '—' }}</div></div>
+    <div class="osf accent"><div class="osf-label">Stored order total</div><div class="osf-val">{{ '%.2f'|format(order.net_revenue) if order.net_revenue is not none else '—' }}</div></div>
     <div class="osf"><div class="osf-label">Payment</div><div class="osf-val">{{ order.payment_method or '—' }}</div></div>
     <div class="osf"><div class="osf-label">Discount Code</div><div class="osf-val">{{ order.discount_code }}</div></div>
   </div>
 
+  {% if review %}
+  <section class="table-card metric-summary order-review" aria-labelledby="order-review-heading">
+    <h2 id="order-review-heading">Reconciliation</h2>
+    <dl>
+      {% for label, amount in [('Reconstructed order total', review.reconstructed_order_total),
+        ('Recorded total variance', review.order_total_variance), ('Line-item gross', review.line_gross),
+        ('Cumulative recorded refunds', review.cumulative_refunds)] %}
+        <dt>{{ label }}</dt><dd>{{ '%.2f'|format(amount) if amount is not none else 'Unavailable' }}</dd>
+      {% endfor %}
+    </dl>
+    <p class="report-note">Reconstruction uses recorded gross less discounts plus shipping and tax. Refunds are shown separately.</p>
+    {% if review.review_candidates %}
+      <ul class="review-findings">{% for finding in review.review_candidates %}<li>{{ finding }}</li>{% endfor %}</ul>
+    {% else %}
+      <p>No review candidates for this order.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  <section class="table-card" aria-labelledby="order-refunds-heading">
+    <div class="chart-header"><h2 id="order-refunds-heading">Recorded refunds</h2></div>
+    {% if recorded_refunds %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable refund records">
+      <table><thead><tr><th scope="col">Refund date</th><th scope="col">Reason</th><th scope="col" class="numeric">Amount</th></tr></thead>
+        <tbody>{% for refund in recorded_refunds %}
+          <tr><td>{{ refund.refund_date.strftime('%d %b %Y') }}</td><td>{{ refund.reason or '—' }}</td>
+            <td class="numeric">{{ '%.2f'|format(refund.amount) }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="report-note">No refunds recorded for this order.</p>
+    {% endif %}
+  </section>
   <!-- Line items -->
   <div class="page-header" style="margin-top:8px;">
-    <h3 class="page-heading" style="font-size:15px;">Line Items</h3>
-    <button class="btn-primary" onclick="toggleForm('item-form')">+ Add Item</button>
+    <h2 class="section-heading">Line items</h2>
+    <button type="button" class="btn-primary" data-form-toggle="item-form" aria-controls="item-form" aria-expanded="false">+ Add Item</button>
   </div>
 
-  <div id="item-form" class="inline-form-card hidden">
+  <div id="item-form" class="inline-form-card" hidden>
     <h3 class="form-card-title">Add Line Item</h3>
-    <form method="POST" action="/data/orders/{{ order.order_id }}/items">
+    <form method="POST" action="/data/orders/{{ order.order_id }}/items"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="form-row-three">
         <div class="form-group">
-          <label>Product</label>
-          <select name="product_id" onchange="fillPrice(this)">
+          <label for="field-product_id">Product</label>
+          <select id="field-product_id" name="product_id" onchange="fillPrice(this)">
             <option value="">— Select product —</option>
             {% for p in prods %}
             <option value="{{ p.product_id }}" data-price="{{ p.unit_price }}">
-              {{ p.name }} (${{ '%.2f'|format(p.unit_price) }})
+              {{ p.name }} ({{ '%.2f'|format(p.unit_price) if p.unit_price is not none else '—' }})
             </option>
             {% endfor %}
           </select>
         </div>
         <div class="form-group">
-          <label>Quantity <span class="req">*</span></label>
+          <label for="field-quantity">Quantity <span class="req">*</span></label>
           <input type="number" name="quantity" id="qty" min="1" value="1" required oninput="calcLineTotal()"/>
         </div>
         <div class="form-group">
-          <label>Unit Price ($) <span class="req">*</span></label>
+          <label for="field-unit_price">Unit Price <span class="req">*</span></label>
           <input type="number" name="unit_price" id="uprice"
                  step="0.01" min="0" placeholder="0.00" required oninput="calcLineTotal()"/>
         </div>
       </div>
-      <div class="net-preview">Line Total: <strong id="line-total">$0.00</strong></div>
+      <div class="net-preview">Line Total: <strong id="line-total">0.00</strong></div>
       <div class="form-actions">
         <button type="submit" class="btn-primary">Add Item</button>
-        <button type="button" class="btn-ghost" onclick="toggleForm('item-form')">Cancel</button>
+        <button type="button" class="btn-ghost" data-form-toggle="item-form">Cancel</button>
       </div>
     </form>
   </div>
 
   <div class="table-card">
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable records">
       <table>
         <thead><tr>
-          <th>Product</th><th>Qty</th><th>Unit Price</th><th>Line Total</th><th>Action</th>
+          <th scope="col">Product</th><th scope="col" class="numeric">Qty</th><th scope="col" class="numeric">Unit Price</th><th scope="col" class="numeric">Line Total</th><th scope="col">Action</th>
         </tr></thead>
         <tbody>
         {% for it in items %}
         <tr>
           <td><strong>{{ it.product_name }}</strong></td>
-          <td>{{ it.quantity }}</td>
-          <td>${{ '%.2f'|format(it.unit_price) }}</td>
-          <td>${{ '%.2f'|format(it.line_total) }}</td>
+          <td class="numeric">{{ it.quantity }}</td>
+          <td class="numeric">{{ '%.2f'|format(it.unit_price) if it.unit_price is not none else '—' }}</td>
+          <td class="numeric">{{ '%.2f'|format(it.line_total) if it.line_total is not none else '—' }}</td>
           <td>
             <form method="POST" action="/data/items/{{ it.item_id }}/delete"
-                  onsubmit="return confirm('Remove this item?')">
+                  onsubmit="return confirm('Remove this item?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <button class="btn-danger-sm">Remove</button>
             </form>
           </td>
@@ -104,7 +137,7 @@
           <tr>
             <td colspan="3" style="text-align:right;padding:10px 14px;color:var(--text-muted)">Items Total</td>
             <td style="padding:10px 14px;font-weight:700;">
-              ${{ '%.2f'|format(items|sum(attribute='line_total')) }}
+              {{ '%.2f'|format(items|sum(attribute='line_total')) }}
             </td>
             <td></td>
           </tr>
@@ -117,17 +150,19 @@
 </section>
 </main>
 <script>
-function toggleForm(id){document.getElementById(id).classList.toggle('hidden');}
-function fillPrice(sel){
-  const price = sel.options[sel.selectedIndex].dataset.price || '';
-  document.getElementById('uprice').value = price;
+
+function fillPrice(select) {
+  const option = select.selectedOptions[0];
+  document.getElementById('uprice').value = option?.dataset.price || '';
   calcLineTotal();
 }
+
 function calcLineTotal(){
   const q = parseInt(document.getElementById('qty').value)||0;
   const p = parseFloat(document.getElementById('uprice').value)||0;
-  document.getElementById('line-total').textContent = '$'+(q*p).toFixed(2);
+  document.getElementById('line-total').textContent = (q*p).toFixed(2);
 }
 </script>
+<script src="/static/js/app.js"></script>
 </body>
 </html>

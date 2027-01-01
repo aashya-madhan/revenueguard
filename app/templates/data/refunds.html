@@ -8,60 +8,60 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
-<section class="section active" style="padding:28px;">
+<section class="section active">
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Refunds</h2>
-      <p class="page-desc">Record refunds against existing orders. These flow into the Revenue Leakage analysis.</p>
+      <h1 class="page-heading">Refunds</h1>
+      <p class="page-desc">Record refunds against existing orders. Recorded refunds are reported by refund date and retained for financial history.</p>
     </div>
-    <button class="btn-primary" onclick="toggleForm('add-form')">+ Record Refund</button>
+    <button type="button" class="btn-primary" data-form-toggle="add-form" aria-controls="add-form" aria-expanded="false">+ Record Refund</button>
   </div>
 
-  <div id="add-form" class="inline-form-card hidden">
+  <div id="add-form" class="inline-form-card" hidden>
     <h3 class="form-card-title">New Refund</h3>
-    <form method="POST" action="/data/refunds">
+    <form method="POST" action="/data/refunds"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="form-row-three">
         <div class="form-group">
-          <label>Order <span class="req">*</span></label>
-          <select name="order_id" required>
+          <label for="field-order_id">Order <span class="req">*</span></label>
+          <select id="field-order_id" name="order_id" required>
             <option value="">— Select order —</option>
             {% for o in orders_list %}
             <option value="{{ o.order_id }}">
-              #{{ o.order_id }} · {{ o.order_date.strftime('%d %b %Y') if o.order_date else '' }} · ${{ '%.2f'|format(o.gross_revenue) }}
+              #{{ o.order_id }} · {{ o.order_date.strftime('%d %b %Y') if o.order_date else '' }} · {{ '%.2f'|format(o.gross_revenue) if o.gross_revenue is not none else '—' }}
             </option>
             {% endfor %}
           </select>
         </div>
         <div class="form-group">
-          <label>Refund Date <span class="req">*</span></label>
-          <input type="datetime-local" name="refund_date" required/>
+          <label for="field-refund_date">Refund Date <span class="req">*</span></label>
+          <input id="field-refund_date" type="datetime-local" name="refund_date" required/>
         </div>
         <div class="form-group">
-          <label>Amount ($) <span class="req">*</span></label>
-          <input type="number" name="amount" step="0.01" min="0" placeholder="0.00" required/>
+          <label for="field-amount">Amount <span class="req">*</span></label>
+          <input id="field-amount" type="number" name="amount" step="0.01" min="0" placeholder="0.00" required/>
         </div>
       </div>
       <div class="form-group">
-        <label>Reason</label>
-        <input type="text" name="reason" placeholder="e.g. Defective item, wrong size…"/>
+        <label for="field-reason">Reason</label>
+        <input id="field-reason" type="text" name="reason" placeholder="e.g. Defective item, wrong size…"/>
       </div>
       <div class="form-actions">
         <button type="submit" class="btn-primary">Save Refund</button>
-        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+        <button type="button" class="btn-ghost" data-form-toggle="add-form">Cancel</button>
       </div>
     </form>
   </div>
 
   <div class="table-card">
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable records">
       <table>
         <thead><tr>
-          <th>Order</th><th>Customer</th><th>Refund Date</th>
-          <th>Amount</th><th>Reason</th><th>Action</th>
+          <th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Refund Date</th>
+          <th scope="col" class="numeric">Amount</th><th scope="col">Reason</th>
         </tr></thead>
         <tbody>
         {% for r in rows %}
@@ -69,17 +69,11 @@
           <td><a href="/data/orders/{{ r.order_id }}" class="table-link">#{{ r.order_id }}</a></td>
           <td>{{ r.customer_name }}</td>
           <td>{{ r.refund_date.strftime('%d %b %Y') if r.refund_date else '—' }}</td>
-          <td><strong class="text-red">${{ '%.2f'|format(r.amount) }}</strong></td>
+          <td class="numeric"><strong class="text-red">{{ '%.2f'|format(r.amount) if r.amount is not none else '—' }}</strong></td>
           <td>{{ r.reason or '—' }}</td>
-          <td>
-            <form method="POST" action="/data/refunds/{{ r.refund_id }}/delete"
-                  onsubmit="return confirm('Delete this refund?')">
-              <button class="btn-danger-sm">Delete</button>
-            </form>
-          </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="empty-row">No refunds recorded yet.</td></tr>
+        <tr><td colspan="5" class="empty-row">No refunds recorded yet.</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -88,6 +82,7 @@
 
 </section>
 </main>
-<script>function toggleForm(id){document.getElementById(id).classList.toggle('hidden');}</script>
+
+<script src="/static/js/app.js"></script>
 </body>
 </html>

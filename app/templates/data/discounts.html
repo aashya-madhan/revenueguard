@@ -8,81 +8,78 @@
 </head>
 <body>
 {% include "partials/sidebar.html" %}
-<main class="main">
+<main class="main data-main" id="main-content" tabindex="-1">
 {% include "partials/topbar.html" %}
-<section class="section active" style="padding:28px;">
+<section class="section active">
   {% include "partials/flashes.html" %}
 
   <div class="page-header">
     <div>
-      <h2 class="page-heading">Discount Codes</h2>
+      <h1 class="page-heading">Discount Codes</h1>
       <p class="page-desc">Create discount codes and link them to orders to track effectiveness.</p>
     </div>
-    <button class="btn-primary"
-            data-open-label="+ Add Code"
-            data-close-label="Close"
-            onclick="toggleForm('add-form', this)">+ Add Code</button>
+    <button type="button" class="btn-primary" data-form-toggle="add-form" aria-controls="add-form" aria-expanded="false">+ Add Code</button>
   </div>
 
-  <div id="add-form" class="inline-form-card">
+  <div id="add-form" class="inline-form-card" hidden>
     <h3 class="form-card-title">New Discount Code</h3>
-    <form method="POST" action="/data/discounts">
+    <form method="POST" action="/data/discounts"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="form-row-three">
         <div class="form-group">
-          <label>Code <span class="req">*</span></label>
-          <input type="text" name="code" placeholder="SAVE20" required/>
+          <label for="field-code">Code <span class="req">*</span></label>
+          <input id="field-code" type="text" name="code" placeholder="SAVE20" required/>
         </div>
         <div class="form-group">
-          <label>Type</label>
-          <select name="discount_type" onchange="updatePlaceholder(this)">
+          <label for="field-discount_type">Type</label>
+          <select id="field-discount_type" name="discount_type" onchange="updatePlaceholder(this)">
             <option value="percentage">Percentage (%)</option>
-            <option value="fixed">Fixed Amount ($)</option>
+            <option value="fixed">Fixed Amount</option>
           </select>
         </div>
         <div class="form-group">
-          <label>Value <span class="req">*</span></label>
+          <label for="field-discount_value">Value <span class="req">*</span></label>
           <input type="number" name="discount_value" id="dval"
                  step="0.01" min="0" placeholder="20" required/>
         </div>
       </div>
       <div class="form-row-two">
         <div class="form-group">
-          <label>Max Uses</label>
-          <input type="number" name="max_uses" min="1" placeholder="100"/>
+          <label for="field-max_uses">Max Uses</label>
+          <input id="field-max_uses" type="number" name="max_uses" min="1" placeholder="100"/>
         </div>
         <div class="form-group">
-          <label>Expires At</label>
-          <input type="datetime-local" name="expires_at"/>
+          <label for="field-expires_at">Expires At</label>
+          <input id="field-expires_at" type="datetime-local" name="expires_at"/>
         </div>
       </div>
       <div class="form-actions">
         <button type="submit" class="btn-primary">Save Code</button>
-        <button type="button" class="btn-ghost" onclick="toggleForm('add-form')">Cancel</button>
+        <button type="button" class="btn-ghost" data-form-toggle="add-form">Cancel</button>
       </div>
     </form>
   </div>
 
   <div class="table-card">
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable records">
       <table>
         <thead><tr>
-          <th>Code</th><th>Type</th><th>Value</th>
-          <th>Uses</th><th>Max Uses</th><th>Expires</th><th>Action</th>
+          <th scope="col">Code</th><th scope="col">Type</th><th scope="col" class="numeric">Value</th>
+          <th scope="col" class="numeric">Uses</th><th scope="col">Max Uses</th><th scope="col">Expires</th><th scope="col">Action</th>
         </tr></thead>
         <tbody>
         {% for r in rows %}
         <tr>
           <td><strong>{{ r.code }}</strong></td>
           <td>{{ r.discount_type }}</td>
-          <td>{% if r.discount_type == 'percentage' %}{{ r.discount_value }}%{% else %}${{ '%.2f'|format(r.discount_value) }}{% endif %}</td>
+          <td>{% if r.discount_type == 'percentage' %}{{ r.discount_value }}%{% else %}{{ '%.2f'|format(r.discount_value) if r.discount_value is not none else '—' }}{% endif %}</td>
           <td>{{ r.times_used }}</td>
-          <td>{{ r.max_uses }}</td>
+          <td class="numeric">{{ r.max_uses }}</td>
           <td>{{ r.expires_at.strftime('%d %b %Y') if r.expires_at else '—' }}</td>
           <td>
             <form method="POST" action="/data/discounts/{{ r.code_id }}/delete"
-                  onsubmit="return confirm('Delete {{ r.code }}?')">
+                  onsubmit="return confirm('Delete {{ r.code }}?')"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <button class="btn-danger-sm">
-                <i data-lucide="trash-2" aria-hidden="true" style="width:13px;height:13px;vertical-align:middle;"></i>
+                Delete
                 Delete
               </button>
             </form>
@@ -90,7 +87,7 @@
         </tr>
         {% else %}
         <tr><td colspan="7" class="empty-row">
-          <i data-lucide="inbox" aria-hidden="true" style="width:28px;height:28px;display:block;margin:0 auto 8px;"></i>
+
           No discount codes yet. Add one above.
         </td></tr>
         {% endfor %}
@@ -102,18 +99,11 @@
 </section>
 </main>
 <script>
-function toggleForm(id, btn) {
-  const panel = document.getElementById(id);
-  const isOpen = panel.classList.toggle('is-open');
-  if (btn) {
-    btn.textContent = isOpen
-      ? (btn.dataset.closeLabel || 'Close')
-      : (btn.dataset.openLabel || btn.textContent);
-  }
-}
+
 function updatePlaceholder(sel){
   document.getElementById('dval').placeholder = sel.value==='percentage' ? '20' : '15.00';
 }
 </script>
+<script src="/static/js/app.js"></script>
 </body>
 </html>

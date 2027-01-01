@@ -1,0 +1,6 @@
+{
+  "name": "revenueguard-browser-tests",
+  "private": true,
+  "scripts": { "test": "node smoke.cjs" },
+  "devDependencies": { "playwright-core": "1.66.1" }
+}

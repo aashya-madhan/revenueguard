@@ -6,150 +6,95 @@
   <title>RevenueGuard – Dashboard</title>
   <link rel="stylesheet" href="/static/css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body>
 
-<!-- ═══════════════════════  SIDEBAR  ═══════════════════════ -->
-<aside class="sidebar">
-  <div class="sidebar-logo">
-    <i data-lucide="bar-chart-2" class="logo-icon" style="color: var(--primary); width: 22px; height: 22px;" aria-hidden="true"></i>
-    <span class="logo-text">Revenue<strong>Guard</strong></span>
-  </div>
-
-  <nav class="sidebar-nav">
-    <div class="nav-section-label">Analytics</div>
-    <a href="#" class="nav-item active" data-section="overview" aria-label="Overview">
-      <i data-lucide="home" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Overview
-    </a>
-    <a href="#" class="nav-item" data-section="leakage" aria-label="Revenue Leakage">
-      <i data-lucide="droplets" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Revenue Leakage
-    </a>
-    <a href="#" class="nav-item" data-section="products" aria-label="Products">
-      <i data-lucide="package" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Products
-    </a>
-    <a href="#" class="nav-item" data-section="customers" aria-label="Customers">
-      <i data-lucide="users" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Customers
-    </a>
-    <a href="#" class="nav-item" data-section="discounts" aria-label="Discounts">
-      <i data-lucide="tag" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Discounts
-    </a>
-
-    <div class="nav-divider"></div>
-    <div class="nav-section-label">Data Entry</div>
-    <a href="/data/" class="nav-item nav-item-external" aria-label="Entry Hub">
-      <i data-lucide="zap" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Entry Hub
-    </a>
-    <a href="/data/orders" class="nav-item nav-item-external" aria-label="Orders">
-      <i data-lucide="shopping-cart" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Orders
-    </a>
-    <a href="/data/products" class="nav-item nav-item-external" aria-label="Products">
-      <i data-lucide="package" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Products
-    </a>
-    <a href="/data/customers" class="nav-item nav-item-external" aria-label="Customers">
-      <i data-lucide="users" class="nav-icon" stroke-width="1.75" aria-hidden="true"></i> Customers
-    </a>
-  </nav>
-
-  <div class="sidebar-footer">
-    <div class="user-chip">
-      <div class="user-avatar">{{ user.initials() }}</div>
-      <div class="user-info">
-        <div class="user-name">{{ user.full_name }}</div>
-        <div class="user-company">{{ user.company_name or 'My Store' }}</div>
-      </div>
-    </div>
-    <a href="/logout" class="logout-link">Sign out →</a>
-  </div>
-</aside>
-
-<!-- ═══════════════════════  MAIN  ══════════════════════════ -->
-<main class="main">
-
-  <!-- ── TOPBAR ── -->
+{% include "partials/sidebar.html" %}
+<main class="main dashboard-main" id="main-content" tabindex="-1">
   <header class="topbar">
     <div class="topbar-left">
-      <h1 id="page-title">Sales Overview</h1>
-      <p id="page-subtitle">Your data · all time</p>
+      <h1 id="page-title">Overview</h1>
+      <p id="page-subtitle">Order metrics use order date. Recorded refunds use refund date.</p>
     </div>
     <div class="topbar-right">
-      <a href="/data/" class="btn-icon btn-text-icon" title="Add Data">
-        <i data-lucide="plus" aria-hidden="true" style="width:16px;height:16px;vertical-align:middle;"></i><span class="btn-label">Add Data</span>
-      </a>
-      <div id="refresh-btn" class="btn-icon" title="Refresh">
-        <i data-lucide="refresh-cw" aria-hidden="true" style="width:16px;height:16px;vertical-align:middle;"></i>
-      </div>
-      <div class="status-dot" id="db-status" title="Connected"></div>
+      <a href="/data/orders" class="btn-primary">Manage orders</a>
     </div>
   </header>
+  <nav class="workspace-subnav performance-nav" id="performance-nav" aria-label="Performance reports" hidden>
+    <a href="#products" data-section="products">Products</a>
+    <a href="#customers" data-section="customers">Customers</a>
+    <a href="#discounts" data-section="discounts">Discounts</a>
+  </nav>
 
+  <form id="report-period" class="report-period" aria-label="Reporting period">
+    <strong>Reporting period <span id="applied-period">All dates</span></strong>
+    <label for="period-start">From <input id="period-start" name="start" type="date"></label>
+    <label for="period-end">Through <input id="period-end" name="end" type="date"></label>
+    <button type="submit" class="btn-primary">Apply period</button>
+    <button type="button" class="btn-ghost" id="clear-period">Clear</button>
+  </form>
+  <p id="report-status" role="status"></p>
+  <p id="loading-overlay" role="status" class="loading-indicator">Loading report…</p>
   <!-- ══  EMPTY STATE (shown when user has no data yet)  ══ -->
   <div id="empty-state" class="empty-state hidden">
-    <div class="empty-icon">📭</div>
+
     <h2>No data yet</h2>
     <p>Your dashboard will populate once you add some orders.</p>
-    <a href="/data/" class="btn-primary">Go to Data Entry →</a>
+    <a href="/data/" class="btn-primary">Open data management</a>
   </div>
 
   <!-- ══════════════  SECTION: OVERVIEW  ══════════════ -->
   <section id="section-overview" class="section active">
-    <div class="kpi-grid" id="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Gross Revenue</div>
-        <div class="kpi-value" id="kv-gross">—</div>
-        <div class="kpi-sub">Total billed before deductions</div>
-      </div>
-      <div class="kpi-card accent-green">
-        <div class="kpi-label">Net Revenue</div>
-        <div class="kpi-value" id="kv-net">—</div>
-        <div class="kpi-sub">After discounts, tax &amp; shipping</div>
-      </div>
-      <div class="kpi-card accent-blue">
-        <div class="kpi-label">Total Orders</div>
-        <div class="kpi-value" id="kv-orders">—</div>
-        <div class="kpi-sub" id="kv-completed-sub">— completed</div>
-      </div>
-      <div class="kpi-card accent-orange">
-        <div class="kpi-label">Avg. Order Value</div>
-        <div class="kpi-value" id="kv-aov">—</div>
-        <div class="kpi-sub">Completed orders only</div>
-      </div>
-      <div class="kpi-card accent-red">
-        <div class="kpi-label">Cancellation Rate</div>
-        <div class="kpi-value" id="kv-cancel">—</div>
-        <div class="kpi-sub" id="kv-cancel-sub">— orders cancelled</div>
-      </div>
-      <div class="kpi-card accent-purple">
-        <div class="kpi-label">Return Rate</div>
-        <div class="kpi-value" id="kv-return">—</div>
-        <div class="kpi-sub" id="kv-return-sub">— orders returned</div>
-      </div>
+    <dl class="financial-strip" aria-label="Financial totals">
+      <div><dt>Booked gross merchandise</dt><dd id="kv-booked">—</dd></div>
+      <div><dt>Completed gross merchandise</dt><dd id="kv-gross">—</dd></div>
+      <div><dt>Completed discounts</dt><dd id="kv-discounts">—</dd></div>
+      <div class="financial-primary"><dt>Completed net merchandise before refunds</dt><dd id="kv-net">—</dd></div>
+      <div><dt>Recorded refunds</dt><dd id="kv-refunds">—</dd></div>
+    </dl>
+    <div class="overview-grid">
+    <div class="table-card metric-summary">
+      <div class="chart-header"><h2>Completed merchandise waterfall</h2></div>
+      <canvas id="chart-components" height="70" role="img"
+              aria-label="Completed gross merchandise, recorded discounts and merchandise before refunds"></canvas>
+      <p id="bridge-values" class="report-note"></p>
     </div>
-
-    <div class="charts-row">
       <div class="chart-card wide">
         <div class="chart-header">
-          <h2>Monthly Revenue Trend</h2>
+          <h2>Monthly completed merchandise</h2>
           <div class="legend">
-            <span class="leg gross">Gross</span>
-            <span class="leg net">Net</span>
+            <span class="leg gross">Gross merchandise</span>
+            <span class="leg net">Merchandise after discounts</span>
           </div>
         </div>
         <canvas id="chart-revenue-trend" height="90"></canvas>
       </div>
-      <div class="chart-card">
-        <div class="chart-header"><h2>Revenue by Category</h2></div>
-        <canvas id="chart-categories" height="160"></canvas>
+    </div>
+    <div class="overview-grid">
+    <div class="table-card metric-summary">
+      <h2>Order components and activity</h2>
+      <dl id="metric-components"></dl>
+      <p class="report-note">Net merchandise after refunds is unavailable because refunds have no component allocation.</p>
+    </div>
+    <div class="table-card">
+      <div class="chart-header"><h2>Order status breakdown</h2></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable report table">
+        <table aria-label="Order status breakdown"><thead><tr><th scope="col">Status</th><th scope="col" class="numeric">Orders</th><th scope="col" class="numeric">Booked gross merchandise</th></tr></thead>
+        <tbody id="status-breakdown"></tbody></table>
       </div>
     </div>
-
-    <div class="charts-row">
+    </div>
+    <div class="charts-row all-time-charts">
       <div class="chart-card">
-        <div class="chart-header"><h2>Payment Methods</h2></div>
-        <canvas id="chart-payments" height="160"></canvas>
+        <div class="chart-header"><h2>Completed line-item gross by category · all time</h2></div>
+        <canvas id="chart-categories" height="115"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><h2>Completed merchandise by payment method · all time</h2></div>
+        <canvas id="chart-payments" height="115"></canvas>
       </div>
       <div class="chart-card wide">
-        <div class="chart-header"><h2>Monthly Cancellation Rate (%)</h2></div>
+        <div class="chart-header"><h2>Monthly cancellation rate · all time</h2></div>
         <canvas id="chart-cancel-trend" height="90"></canvas>
       </div>
     </div>
@@ -157,28 +102,20 @@
 
   <!-- ══════════════  SECTION: LEAKAGE  ══════════════ -->
   <section id="section-leakage" class="section">
-    <div class="kpi-grid leakage-kpis" id="leakage-kpi-grid"></div>
-    <div class="charts-row">
-      <div class="chart-card">
-        <div class="chart-header"><h2>Leakage Breakdown</h2></div>
-        <canvas id="chart-leakage-donut" height="200"></canvas>
-      </div>
-      <div class="chart-card wide">
-        <div class="chart-header"><h2>Leakage by Type ($)</h2></div>
-        <canvas id="chart-leakage-bar" height="120"></canvas>
-      </div>
-    </div>
     <div class="table-card">
-      <div class="chart-header"><h2>Leakage Detail</h2></div>
-      <div class="table-scroll">
-        <table id="tbl-leakage">
-          <thead><tr>
-            <th>Type</th><th>Order Count</th>
-            <th>Amount Lost ($)</th><th>% of Gross Revenue</th>
-          </tr></thead>
+      <div class="chart-header"><h2>Order review queue</h2><span>Up to 200 recent orders</span></div>
+      <p class="report-note">Compare recorded and reconstructed order totals. Historical conventions and incomplete records may also require review.</p>
+      <ul class="review-summary" id="review-summary" aria-label="Findings in this queue"></ul>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable order review queue">
+        <table id="tbl-reconciliation">
+          <thead><tr><th scope="col">Order</th><th scope="col">Findings</th><th scope="col" class="numeric">Recorded total</th>
+            <th scope="col" class="numeric">Expected total</th><th scope="col" class="numeric">Variance</th>
+            <th scope="col">Action</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
+      <p id="unlinked-refunds"></p>
+      <p id="unlinked-lines"></p>
     </div>
   </section>
 
@@ -186,7 +123,7 @@
   <section id="section-products" class="section">
     <div class="charts-row">
       <div class="chart-card wide">
-        <div class="chart-header"><h2>Top 10 Products by Revenue</h2></div>
+        <div class="chart-header"><h2>Top 10 products by completed line-item gross</h2></div>
         <canvas id="chart-top-products" height="110"></canvas>
       </div>
       <div class="chart-card">
@@ -197,13 +134,13 @@
     <div class="table-card">
       <div class="chart-header">
         <h2>Product Performance</h2>
-        <input type="text" id="product-search" class="search-input" placeholder="Search product…"/>
+        <input type="search" aria-label="Search products" id="product-search" class="search-input" placeholder="Search product…"/>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable report table">
         <table id="tbl-products">
           <thead><tr>
-            <th>Product</th><th>Category</th><th>Units Sold</th>
-            <th>Revenue ($)</th><th>Gross Profit ($)</th><th>Margin %</th>
+            <th scope="col">Product</th><th scope="col">Category</th><th scope="col">Units Sold</th>
+            <th scope="col">Merchandise value</th><th scope="col">Estimated profit at current cost</th><th scope="col">Margin %</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -215,22 +152,22 @@
   <section id="section-customers" class="section">
     <div class="charts-row">
       <div class="chart-card">
-        <div class="chart-header"><h2>Revenue by Segment</h2></div>
+        <div class="chart-header"><h2>Completed merchandise after discounts by segment</h2></div>
         <canvas id="chart-segments" height="180"></canvas>
       </div>
       <div class="chart-card wide">
-        <div class="chart-header"><h2>Orders vs Revenue by Segment</h2></div>
+        <div class="chart-header"><h2>Orders vs Completed merchandise after discounts by segment</h2></div>
         <canvas id="chart-segment-compare" height="100"></canvas>
       </div>
     </div>
     <div class="table-card">
-      <div class="chart-header"><h2>Top 20 Customers by LTV</h2></div>
-      <div class="table-scroll">
+      <div class="chart-header"><h2>Top 20 customers by completed merchandise</h2></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable report table">
         <table id="tbl-customers">
           <thead><tr>
-            <th>Name</th><th>Segment</th><th>Country</th>
-            <th>Orders</th><th>Lifetime Value ($)</th>
-            <th>Avg. Order ($)</th><th>Last Order</th>
+            <th scope="col">Name</th><th scope="col">Segment</th><th scope="col">Country</th>
+            <th scope="col">Orders</th><th scope="col">Completed merchandise after discounts</th>
+            <th scope="col">Average completed merchandise after discounts</th><th scope="col">Last Order</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -242,7 +179,7 @@
   <section id="section-discounts" class="section">
     <div class="charts-row">
       <div class="chart-card wide">
-        <div class="chart-header"><h2>Discount Given vs Revenue Generated</h2></div>
+        <div class="chart-header"><h2>Completed discounts and merchandise after discounts</h2></div>
         <canvas id="chart-discount-compare" height="110"></canvas>
       </div>
       <div class="chart-card">
@@ -252,12 +189,12 @@
     </div>
     <div class="table-card">
       <div class="chart-header"><h2>Discount Code Effectiveness</h2></div>
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable report table">
         <table id="tbl-discounts">
           <thead><tr>
-            <th>Code</th><th>Type</th><th>Value</th>
-            <th>Times Applied</th><th>Total Discount ($)</th>
-            <th>Revenue Generated ($)</th><th>Discount Rate %</th>
+            <th scope="col">Code</th><th scope="col">Type</th><th scope="col">Value</th>
+            <th scope="col">Times Applied</th><th scope="col">Completed discounts</th>
+            <th scope="col">Completed merchandise after discounts</th><th scope="col">Discount Rate %</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -265,17 +202,25 @@
     </div>
   </section>
 
+  <section id="section-definitions" class="section">
+    <div class="table-card metric-summary definition-panel">
+      <h2>Reporting definitions</h2>
+      <dl>
+        <dt>Booked gross merchandise</dt><dd>Recorded gross merchandise across all order statuses.</dd>
+        <dt>Completed net merchandise before refunds</dt><dd>Completed gross merchandise less recorded completed discounts.</dd>
+        <dt>Shipping and tax</dt><dd>Separate components of the reconstructed order total.</dd>
+        <dt>Recorded refunds</dt><dd>Sum of recorded refunds by refund date. Net merchandise after refunds is unavailable because refund components are unallocated.</dd>
+        <dt>Cancellation and return exposure</dt><dd>Booked gross for the corresponding order status, by order date. These amounts are reported independently.</dd>
+        <dt>Order-total variance</dt><dd>Recorded total minus reconstructed total. The reconstruction is gross less discounts plus shipping and tax.</dd>
+        <dt>Discount review threshold</dt><dd>Recorded discount greater than 30% of positive gross merchandise.</dd>
+        <dt>Estimated product margin</dt><dd>Completed line gross less current product cost, divided by line gross. Historical costs are unavailable.</dd>
+      </dl>
+    </div>
+  </section>
 </main>
 
-<!-- Loading overlay -->
-<div id="loading-overlay" class="loading-overlay">
-  <div class="spinner"></div>
-  <p>Loading your data…</p>
-</div>
 
 <script src="/static/js/app.js"></script>
-<script>
-  if (typeof lucide !== 'undefined') lucide.createIcons();
-</script>
+
 </body>
 </html>
